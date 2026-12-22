@@ -79,16 +79,29 @@ Elements:
 - Account state and moderation notice when relevant.
 - No following feed or user-authored post feed in V1.
 
-## 6. Sign in
+## 6. Sign in and session states
 
-**Purpose:** Gate interactions while keeping reading public.
+**Purpose:** Gate interactions while keeping reading public, using a real server-verified Google identity in production.
 
 Elements:
 - Serenadia identity and concise explanation.
 - Continue with Google primary action.
 - Privacy/terms links when available.
-- Return-to-previous-page behavior.
+- Return-to-previous-page behavior using an allowlisted internal destination.
 - Clear authentication error and cancellation states.
+
+Required states:
+- Signed out: show Continue with Google; reading remains public.
+- Redirecting: disable repeat activation and show a progress indicator.
+- Callback success: return to the intended page, then hydrate the account from the session endpoint.
+- Cancelled: explain that sign-in was cancelled and preserve the public reading context.
+- Failed: show a generic retry message without exposing provider tokens or raw OAuth errors.
+- Signed in: show the authenticated profile and account actions.
+- Signing out: invalidate the server session before presenting the signed-out state.
+
+Production behavior: the backend owns OAuth state validation, code exchange, identity verification, account creation, and secure session cookies. The browser must never receive a client secret or treat a local account ID as authenticated identity. See the Production authentication contract in PRODUCT_SPEC.md.
+
+Prototype limitation: the GitHub Pages preview has no authentication backend. Its Google button and sign-out affordances are visual placeholders only and must not claim that a real account was created or a server session ended.
 
 No email/password form in V1.
 
