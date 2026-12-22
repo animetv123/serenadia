@@ -17,6 +17,7 @@ if ( is_readable( $prototype_file ) ) {
     );
     $api_config = array(
         'restRoot' => esc_url_raw( rest_url( 'wp/v2/' ) ),
+        'customRestRoot' => esc_url_raw( rest_url( 'serenadia/v1/' ) ),
         'nonce'    => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
         'canEdit'  => is_user_logged_in() && current_user_can( 'edit_posts' ) && post_type_exists( 'serenadia_news' ),
     );
