@@ -1,0 +1,289 @@
+<?php
+/**
+ * Plugin Name: Serenadia Core
+ * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
+ * Version: 0.1.0
+ * Requires at least: 6.2
+ * Requires PHP: 7.4
+ * Author: Serenadia
+ * Text Domain: serenadia-core
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+final class Serenadia_Core {
+    const POST_TYPE = 'serenadia_news';
+    const TAXONOMY  = 'serenadia_news_category';
+    const META_KEYS = array(
+        'title_fa',
+        'content_fa',
+        'content_source',
+        'image_source',
+        'verification_status',
+    );
+
+    public static function init() {
+        add_action( 'init', array( __CLASS__, 'register_content_model' ) );
+        add_action( 'init', array( __CLASS__, 'register_meta' ) );
+        add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_boxes' ) );
+        add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'save_editorial_meta' ), 10, 2 );
+        add_filter( 'rest_pre_insert_' . self::POST_TYPE, array( __CLASS__, 'validate_rest_publish' ), 10, 2 );
+        add_filter( 'wp_insert_post_data', array( __CLASS__, 'guard_admin_publish' ), 10, 2 );
+        add_action( 'admin_notices', array( __CLASS__, 'publish_notice' ) );
+    }
+
+    public static function register_content_model() {
+        register_post_type(
+            self::POST_TYPE,
+            array(
+                'labels' => array(
+                    'name'               => __( 'Serenadia News', 'serenadia-core' ),
+                    'singular_name'      => __( 'News Item', 'serenadia-core' ),
+                    'add_new'            => __( 'Add News', 'serenadia-core' ),
+                    'add_new_item'       => __( 'Add Serenadia News', 'serenadia-core' ),
+                    'edit_item'          => __( 'Edit News Item', 'serenadia-core' ),
+                    'new_item'           => __( 'New News Item', 'serenadia-core' ),
+                    'view_item'          => __( 'View News Item', 'serenadia-core' ),
+                    'search_items'       => __( 'Search Serenadia News', 'serenadia-core' ),
+                    'not_found'          => __( 'No news items found.', 'serenadia-core' ),
+                    'all_items'          => __( 'All News', 'serenadia-core' ),
+                    'menu_name'          => __( 'Serenadia News', 'serenadia-core' ),
+                ),
+                'public'              => true,
+                'show_in_rest'        => true,
+                'rest_base'           => 'serenadia-news',
+                'has_archive'         => true,
+                'rewrite'             => array( 'slug' => 'news', 'with_front' => false ),
+                'menu_icon'           => 'dashicons-format-aside',
+                'supports'            => array( 'title', 'editor', 'excerpt', 'thumbnail', 'author', 'revisions' ),
+                'capability_type'     => array( 'serenadia_news', 'serenadia_news_items' ),
+                'map_meta_cap'        => true,
+                'show_in_nav_menus'   => true,
+            )
+        );
+
+        register_taxonomy(
+            self::TAXONOMY,
+            self::POST_TYPE,
+            array(
+                'labels' => array(
+                    'name'          => __( 'News Categories', 'serenadia-core' ),
+                    'singular_name' => __( 'News Category', 'serenadia-core' ),
+                ),
+                'public'            => true,
+                'hierarchical'      => true,
+                'show_in_rest'      => true,
+                'rest_base'         => 'news-categories',
+                'rewrite'           => array( 'slug' => 'news-category' ),
+            )
+        );
+
+        if ( ! get_option( 'serenadia_core_terms_seeded' ) ) {
+            foreach ( array( 'Anime', 'Anime Events' ) as $term_name ) {
+                if ( ! term_exists( $term_name, self::TAXONOMY ) ) {
+                    wp_insert_term( $term_name, self::TAXONOMY );
+                }
+            }
+            update_option( 'serenadia_core_terms_seeded', 1 );
+        }
+    }
+
+    public static function register_meta() {
+        $fields = array(
+            'title_fa' => array(
+                'type' => 'string',
+                'sanitize_callback' => 'sanitize_text_field',
+                'description' => 'Persian title; required before publishing.',
+            ),
+            'content_fa' => array(
+                'type' => 'string',
+                'sanitize_callback' => 'wp_kses_post',
+                'description' => 'Persian body; required before publishing.',
+            ),
+            'content_source' => array(
+                'type' => 'string',
+                'sanitize_callback' => 'esc_url_raw',
+                'description' => 'Original source URL for the news content.',
+            ),
+            'image_source' => array(
+                'type' => 'string',
+                'sanitize_callback' => 'esc_url_raw',
+                'description' => 'Original source URL for the featured image.',
+            ),
+            'verification_status' => array(
+                'type' => 'string',
+                'default' => 'Unconfirmed',
+                'sanitize_callback' => array( __CLASS__, 'sanitize_verification_status' ),
+                'description' => 'Editorial verification state.',
+            ),
+        );
+
+        foreach ( $fields as $key => $args ) {
+            register_post_meta(
+                self::POST_TYPE,
+                $key,
+                array_merge(
+                    $args,
+                    array(
+                        'single' => true,
+                        'show_in_rest' => true,
+                        'auth_callback' => function( $allowed, $meta_key, $post_id ) {
+                            return current_user_can( 'edit_post', $post_id );
+                        },
+                    )
+                )
+            );
+        }
+    }
+
+    public static function sanitize_verification_status( $value ) {
+        $allowed = array( 'Verified', 'Reported', 'Unconfirmed' );
+        return in_array( $value, $allowed, true ) ? $value : 'Unconfirmed';
+    }
+
+    public static function add_meta_boxes() {
+        add_meta_box(
+            'serenadia_news_details',
+            __( 'Serenadia Editorial Details', 'serenadia-core' ),
+            array( __CLASS__, 'render_meta_box' ),
+            self::POST_TYPE,
+            'normal',
+            'high'
+        );
+    }
+
+    public static function render_meta_box( $post ) {
+        wp_nonce_field( 'serenadia_save_news_meta', 'serenadia_news_nonce' );
+        $values = array();
+        foreach ( self::META_KEYS as $key ) {
+            $values[ $key ] = get_post_meta( $post->ID, $key, true );
+        }
+        if ( ! $values['verification_status'] ) {
+            $values['verification_status'] = 'Unconfirmed';
+        }
+        ?>
+        <style>
+            .serenadia-field{margin:0 0 16px}.serenadia-field label{display:block;font-weight:600;margin-bottom:6px}
+            .serenadia-field input,.serenadia-field textarea,.serenadia-field select{width:100%;max-width:760px}
+            .serenadia-field textarea{min-height:110px}.serenadia-help{color:#646970;font-size:12px}
+        </style>
+        <p class="description">English title and body are entered in the standard WordPress Title and Editor fields. Both language versions are required before a news item can be published.</p>
+        <div class="serenadia-field">
+            <label for="serenadia_title_fa">Persian title *</label>
+            <input required type="text" id="serenadia_title_fa" name="serenadia_news_meta[title_fa]" value="<?php echo esc_attr( $values['title_fa'] ); ?>">
+        </div>
+        <div class="serenadia-field">
+            <label for="serenadia_content_fa">Persian body *</label>
+            <textarea required id="serenadia_content_fa" name="serenadia_news_meta[content_fa]"><?php echo esc_textarea( $values['content_fa'] ); ?></textarea>
+        </div>
+        <div class="serenadia-field">
+            <label for="serenadia_content_source">Content source URL *</label>
+            <input type="url" id="serenadia_content_source" name="serenadia_news_meta[content_source]" value="<?php echo esc_attr( $values['content_source'] ); ?>">
+        </div>
+        <div class="serenadia-field">
+            <label for="serenadia_image_source">Image source URL</label>
+            <input type="url" id="serenadia_image_source" name="serenadia_news_meta[image_source]" value="<?php echo esc_attr( $values['image_source'] ); ?>">
+        </div>
+        <div class="serenadia-field">
+            <label for="serenadia_verification_status">Verification status</label>
+            <select id="serenadia_verification_status" name="serenadia_news_meta[verification_status]">
+                <?php foreach ( array( 'Verified', 'Reported', 'Unconfirmed' ) as $status ) : ?>
+                    <option value="<?php echo esc_attr( $status ); ?>" <?php selected( $values['verification_status'], $status ); ?>><?php echo esc_html( $status ); ?></option>
+                <?php endforeach; ?>
+            </select>
+        </div>
+        <p class="description">Set the featured image using the WordPress Featured image panel. Select one category: Anime or Anime Events.</p>
+        <?php
+    }
+
+    public static function save_editorial_meta( $post_id, $post ) {
+        if ( ! isset( $_POST['serenadia_news_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['serenadia_news_nonce'] ) ), 'serenadia_save_news_meta' ) ) {
+            return;
+        }
+        if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+            return;
+        }
+        if ( wp_is_post_revision( $post_id ) || ! current_user_can( 'edit_post', $post_id ) ) {
+            return;
+        }
+        $input = isset( $_POST['serenadia_news_meta'] ) && is_array( $_POST['serenadia_news_meta'] )
+            ? wp_unslash( $_POST['serenadia_news_meta'] )
+            : array();
+
+        foreach ( self::META_KEYS as $key ) {
+            if ( ! array_key_exists( $key, $input ) ) {
+                continue;
+            }
+            $value = 'verification_status' === $key
+                ? self::sanitize_verification_status( sanitize_text_field( $input[ $key ] ) )
+                : ( 'content_fa' === $key ? wp_kses_post( $input[ $key ] ) : ( 'title_fa' === $key ? sanitize_text_field( $input[ $key ] ) : esc_url_raw( $input[ $key ] ) ) );
+            update_post_meta( $post_id, $key, $value );
+        }
+
+        if ( 'publish' === $post->post_status && self::has_missing_required_fields( $post, $input ) ) {
+            remove_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'save_editorial_meta' ), 10 );
+            wp_update_post( array( 'ID' => $post_id, 'post_status' => 'draft' ) );
+            add_action( 'admin_notices', array( __CLASS__, 'publish_notice' ) );
+            set_transient( 'serenadia_publish_blocked_' . get_current_user_id(), 1, 60 );
+        }
+    }
+
+    private static function has_missing_required_fields( $post, $meta ) {
+        $title_fa = isset( $meta['title_fa'] ) ? trim( sanitize_text_field( $meta['title_fa'] ) ) : get_post_meta( $post->ID, 'title_fa', true );
+        $content_fa = isset( $meta['content_fa'] ) ? trim( wp_strip_all_tags( $meta['content_fa'] ) ) : trim( wp_strip_all_tags( get_post_meta( $post->ID, 'content_fa', true ) ) );
+        $content_source = isset( $meta['content_source'] ) ? trim( esc_url_raw( $meta['content_source'] ) ) : get_post_meta( $post->ID, 'content_source', true );
+        return '' === trim( $post->post_title ) || '' === trim( wp_strip_all_tags( $post->post_content ) ) || '' === $title_fa || '' === $content_fa || '' === $content_source;
+    }
+
+    public static function guard_admin_publish( $data, $postarr ) {
+        if ( self::POST_TYPE !== $data['post_type'] || 'publish' !== $data['post_status'] || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
+            return $data;
+        }
+        $input = isset( $_POST['serenadia_news_meta'] ) && is_array( $_POST['serenadia_news_meta'] )
+            ? wp_unslash( $_POST['serenadia_news_meta'] )
+            : array();
+        $existing_id = isset( $postarr['ID'] ) ? absint( $postarr['ID'] ) : 0;
+        $existing = $existing_id ? get_post( $existing_id ) : null;
+        $title_fa = isset( $input['title_fa'] ) ? trim( sanitize_text_field( $input['title_fa'] ) ) : ( $existing ? get_post_meta( $existing_id, 'title_fa', true ) : '' );
+        $content_fa = isset( $input['content_fa'] ) ? trim( wp_strip_all_tags( $input['content_fa'] ) ) : ( $existing ? trim( wp_strip_all_tags( get_post_meta( $existing_id, 'content_fa', true ) ) ) : '' );
+        $source = isset( $input['content_source'] ) ? trim( esc_url_raw( $input['content_source'] ) ) : ( $existing ? get_post_meta( $existing_id, 'content_source', true ) : '' );
+        if ( '' === trim( $data['post_title'] ) || '' === trim( wp_strip_all_tags( $data['post_content'] ) ) || '' === $title_fa || '' === $content_fa || '' === $source ) {
+            $data['post_status'] = 'draft';
+            if ( is_admin() && get_current_user_id() ) {
+                set_transient( 'serenadia_publish_blocked_' . get_current_user_id(), 1, 60 );
+            }
+        }
+        return $data;
+    }
+
+    public static function validate_rest_publish( $prepared_post, $request ) {
+        $status = $request->get_param( 'status' );
+        if ( 'publish' !== $status ) {
+            return $prepared_post;
+        }
+        $meta = $request->get_param( 'meta' );
+        $meta = is_array( $meta ) ? $meta : array();
+        $post_id = isset( $prepared_post->ID ) ? absint( $prepared_post->ID ) : 0;
+        $title_fa = isset( $meta['title_fa'] ) ? trim( sanitize_text_field( $meta['title_fa'] ) ) : ( $post_id ? get_post_meta( $post_id, 'title_fa', true ) : '' );
+        $content_fa = isset( $meta['content_fa'] ) ? trim( wp_strip_all_tags( $meta['content_fa'] ) ) : ( $post_id ? trim( wp_strip_all_tags( get_post_meta( $post_id, 'content_fa', true ) ) ) : '' );
+        $source = isset( $meta['content_source'] ) ? trim( esc_url_raw( $meta['content_source'] ) ) : ( $post_id ? get_post_meta( $post_id, 'content_source', true ) : '' );
+        $title = $request->get_param( 'title' );
+        $content = $request->get_param( 'content' );
+        $title = is_array( $title ) && isset( $title['raw'] ) ? $title['raw'] : $title;
+        $content = is_array( $content ) && isset( $content['raw'] ) ? $content['raw'] : $content;
+        if ( '' === trim( (string) $title ) || '' === trim( wp_strip_all_tags( (string) $content ) ) || '' === $title_fa || '' === $content_fa || '' === $source ) {
+            return new WP_Error( 'serenadia_bilingual_fields_required', __( 'English and Persian titles and bodies, plus the content source, are required before publishing.', 'serenadia-core' ), array( 'status' => 400 ) );
+        }
+        return $prepared_post;
+    }
+
+    public static function publish_notice() {
+        $key = 'serenadia_publish_blocked_' . get_current_user_id();
+        if ( get_transient( $key ) ) {
+            delete_transient( $key );
+            echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'This news item was saved as a draft. Complete both English and Persian titles and bodies, and add the content source before publishing.', 'serenadia-core' ) . '</p></div>';
+        }
+    }
+}
+
+Serenadia_Core::init();
