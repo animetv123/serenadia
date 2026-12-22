@@ -20,6 +20,7 @@ Features:
 - REST API exposure for the post type, taxonomy and metadata.
 - Publishing validation requires both language versions and a content source.
 - Uses the existing WordPress editorial roles and capabilities.
+- Server-side REST checks restrict news creation/changes and media uploads to invited Serenadia editorial members and administrators.
 
 Installation:
 1. Upload and activate this plugin on the staging site only.

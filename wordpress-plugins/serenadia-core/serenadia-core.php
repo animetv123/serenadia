@@ -29,8 +29,41 @@ final class Serenadia_Core {
         add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_boxes' ) );
         add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'save_editorial_meta' ), 10, 2 );
         add_filter( 'rest_pre_insert_' . self::POST_TYPE, array( __CLASS__, 'validate_rest_publish' ), 10, 2 );
+        add_filter( 'rest_pre_dispatch', array( __CLASS__, 'guard_rest_editorial_writes' ), 10, 3 );
         add_filter( 'wp_insert_post_data', array( __CLASS__, 'guard_admin_publish' ), 10, 2 );
         add_action( 'admin_notices', array( __CLASS__, 'publish_notice' ) );
+    }
+
+    /**
+     * Only invited Serenadia editorial members and administrators may write news
+     * or upload media through the REST API used by the public-facing prototype.
+     */
+    public static function guard_rest_editorial_writes( $result, $server, $request ) {
+        $route  = $request->get_route();
+        $method = strtoupper( $request->get_method() );
+
+        if ( ! in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) ) {
+            return $result;
+        }
+
+        $is_editorial_route = (bool) preg_match(
+            '#^/wp/v2/(?:serenadia-news(?:/\\d+)?|media(?:/\\d+)?)$#',
+            $route
+        );
+
+        if ( ! $is_editorial_route ) {
+            return $result;
+        }
+
+        if ( current_user_can( 'manage_options' ) || current_user_can( 'serenadia_access_editorial' ) ) {
+            return $result;
+        }
+
+        return new WP_Error(
+            'serenadia_editorial_access_required',
+            __( 'Only invited Serenadia editorial members can publish news or upload its media.', 'serenadia-core' ),
+            array( 'status' => 403 )
+        );
     }
 
     public static function register_content_model() {
