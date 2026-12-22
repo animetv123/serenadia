@@ -15,7 +15,11 @@ Invite-only editorial access:
 - The main administrator (manage_options) also has access.
 
 Important limitations in this milestone:
-- The prototype's content editor still stores demo data in the browser; it does not publish to WordPress yet.
+- The editorial workspace now creates and edits Serenadia News items through the WordPress REST API. Drafts, publishing status, bilingual fields, category/type terms, and featured-image uploads are stored in WordPress.
+- The public Home and Search views load published Serenadia News items from WordPress.
 - Google OAuth is not connected yet. Invitations currently provision WordPress accounts and use WordPress's one-time password setup flow.
-- Studio-specific content isolation, server-backed post permissions, and Google OAuth email allow-list enforcement are future backend integration work.
+- Google OAuth and real reader accounts/profiles are not connected yet.
+- Likes, comments, reports, moderation persistence, and real notification delivery are not connected yet.
+- Final public post URL format (/post/12345), studio-specific content isolation, and production caching/performance work remain future milestones.
+- WordPress REST permissions and nonces protect editorial writes; only users with the existing editorial WordPress capabilities can create or change news.
 - Do not install or activate this theme on the production domain. Use staging.serenadia.ir only.
