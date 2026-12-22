@@ -1,25 +1,35 @@
-# Serenadia V1
+# Serenadia
 
-A bilingual (Persian/English) WordPress starter for Serenadia, a concise anime-industry news and announcements platform.
+Serenadia is a bilingual (Persian/English) editorial anime news and announcements platform. The project is being developed in phases: complete the product design and prototype first, implement V1 functionality second, and integrate with WordPress only after those phases are reviewed.
 
-## Structure
+## Live design prototype
 
-- `wp-content/themes/serenadia/` — dark responsive frontend theme.
-- `wp-content/plugins/serenadia-core/` — platform content type and editorial metadata.
+[Open Serenadia preview](https://animetv123.github.io/serenadia/)
 
-## Install
+The GitHub Pages preview in `/docs` is a frontend prototype. It does not yet provide production authentication, persistent data, or backend-powered interactions.
 
-1. Copy the theme directory into `wp-content/themes/`.
-2. Copy the plugin directory into `wp-content/plugins/`.
-3. Activate **Serenadia Core** first, then activate **Serenadia**.
-4. Set the site's homepage to display latest posts, then visit **Settings → Permalinks** and save once.
+## Product documentation
 
-## V1 scope in this starter
+- [V1 Product Roadmap](docs/PRODUCT-ROADMAP.md)
+- [V1 Screen and Interaction Design](docs/DESIGN-SPEC.md)
 
-- Custom post type for Serenadia updates.
-- Announcement / Update type, Anime / Anime Events category, bilingual title and summary fields.
-- Source URL and verification status.
-- Dark, responsive feed and single-post template.
-- Native WordPress comments (moderation is controlled in WordPress settings).
+## Repository structure
 
-Google OAuth, user profiles, internal notifications, reports, account restrictions, and advanced engagement workflows remain follow-up implementation tasks. Do not treat this starter as production-ready until security, accessibility, translation, and end-to-end tests are completed.
+- `docs/` — GitHub Pages visual prototype and product/design documentation.
+- `wp-content/themes/serenadia/` — early WordPress theme starter; not the current integration target.
+- `wp-content/plugins/serenadia-core/` — early WordPress plugin starter; not production-ready.
+
+## Agreed delivery order
+
+1. Complete and review all V1 screens and responsive behavior in the prototype.
+2. Implement V1 authentication, editorial publishing, search, notifications, engagement, profiles, and moderation.
+3. Integrate/package the completed application as a WordPress theme and core plugin, test on staging, and only then consider production deployment.
+
+## Product principles
+
+- Editorial publishing is restricted to the Serenadia team.
+- Each published post contains required English and Persian content.
+- English is the default language.
+- Chronological newest-first feed; no recommendation algorithm.
+- Monochrome black, white, and gray design system only.
+- Keep the current production WordPress site untouched throughout development.
