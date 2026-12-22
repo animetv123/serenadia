@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - feature/serenadia-core-news-cpt
+      - fix/serenadia-rest-editorial-permissions
+      - main
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
