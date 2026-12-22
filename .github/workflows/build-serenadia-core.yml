@@ -1,0 +1,33 @@
+name: Build Serenadia Core Plugin
+
+on:
+  push:
+    branches:
+      - feature/serenadia-core-news-cpt
+    paths:
+      - "wordpress-plugins/serenadia-core/**"
+      - ".github/workflows/build-serenadia-core.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Check PHP syntax
+        run: php -l wordpress-plugins/serenadia-core/serenadia-core.php
+      - name: Create installable plugin ZIP
+        run: |
+          cd wordpress-plugins
+          zip -r ../serenadia-core-plugin.zip serenadia-core
+      - name: Upload plugin ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: serenadia-core-plugin
+          path: serenadia-core-plugin.zip
+          if-no-files-found: error
+          retention-days: 14
