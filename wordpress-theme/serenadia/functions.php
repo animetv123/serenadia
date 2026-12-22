@@ -14,7 +14,7 @@ add_action(
 
 /**
  * Editorial roles are provisioned by administrators only.
- * Studio contributors can create their own drafts but cannot publish.
+ * All invited editorial roles can publish news; only administrators manage access.
  */
 add_action(
     'init',
@@ -32,12 +32,16 @@ add_action(
                 'read' => true,
                 'upload_files' => true,
                 'edit_posts' => true,
+                'edit_published_posts' => true,
+                'publish_posts' => true,
                 'serenadia_access_editorial' => true,
             ),
             'serenadia_studio' => array(
                 'read' => true,
                 'upload_files' => true,
                 'edit_posts' => true,
+                'edit_published_posts' => true,
+                'publish_posts' => true,
                 'serenadia_access_editorial' => true,
             ),
         );
@@ -107,8 +111,8 @@ function serenadia_render_editorial_access_page() {
     echo '<table class="form-table"><tr><th><label for="serenadia_email">Email address</label></th><td><input required type="email" class="regular-text" id="serenadia_email" name="email"></td></tr>';
     echo '<tr><th><label for="serenadia_role">Role</label></th><td><select id="serenadia_role" name="role">';
     echo '<option value="serenadia_editor">Editorial Team — can publish</option>';
-    echo '<option value="serenadia_writer">Writer — drafts only</option>';
-    echo '<option value="serenadia_studio">Studio Contributor — drafts only</option>';
+    echo '<option value="serenadia_writer">Writer — can publish</option>';
+    echo '<option value="serenadia_studio">Studio Contributor — can publish</option>';
     echo '</select></td></tr></table>';
     submit_button( 'Send invitation' );
     echo '</form>';
