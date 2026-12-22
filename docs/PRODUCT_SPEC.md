@@ -133,6 +133,14 @@ When the backend is introduced:
 - Legacy username-scoped notification records are migrated to the current local account where ownership can be safely inferred from the current or redirected username.
 - These local identifiers are not secure, globally unique, authenticated, or portable across devices. Production must use a server-issued immutable user ID and authorize every notification query/update against the authenticated session.
 
+## Prototype browser-storage isolation
+
+- Each local prototype account stores its profile, language preference, likes, notification read state, and owned notification records under a key derived from its stable local `accountId`.
+- The active local account ID is tracked separately so a returning session restores the same account namespace.
+- Editorial workspace data (posts, drafts, moderation queue, comments, and editorial history) is stored separately from reader-account data because it belongs to the publication workspace, not an individual reader profile.
+- Existing V1 prototype data under the legacy `serenadia.profile.v1` key is migrated into the active account namespace when it can be read safely. The legacy key is retained as a recovery source; migration does not delete it.
+- This is browser-local separation only. The current prototype still has no real Google sign-in or account-switching flow. Production account isolation must be enforced server-side using the authenticated user ID, never a client-controlled storage key.
+
 ## Accounts, safety, and moderation
 
 - Google OAuth sign-in; first sign-in creates the account automatically.
