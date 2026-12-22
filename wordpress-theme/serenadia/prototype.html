@@ -82,6 +82,51 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
   .post .uploaded-image{width:100%;max-width:100%;margin:9px auto}
 }
 
+
+/* Compact feed posters: preserve artwork ratio while showing more stories per screen. */
+.post-open .uploaded-image{
+  display:block;
+  width:auto;
+  max-width:100%;
+  height:auto;
+  max-height:360px;
+  object-fit:contain;
+  margin:10px auto;
+}
+.post-open .art{
+  display:flex;
+  width:auto;
+  max-width:100%;
+  height:360px;
+  min-height:0;
+  max-height:360px;
+  aspect-ratio:2/3;
+  margin:10px auto;
+  padding:12px;
+  font-size:18px;
+  align-items:flex-end;
+  justify-content:flex-start;
+}
+.post-open h2{
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+}
+.post-open p{
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:3;
+  overflow:hidden;
+}
+@media(max-width:650px){
+  .post-open .uploaded-image{max-height:280px;margin:8px auto}
+  .post-open .art{height:280px;max-height:280px;font-size:16px;margin:8px auto}
+  .post{padding:12px;margin-bottom:9px}
+  .post h2{font-size:16px;line-height:1.35;margin:9px 0 5px}
+  .post p{font-size:13px;line-height:1.55;margin-bottom:8px}
+}
+
 </style></head>
 <body><div class="shell">
 <header class="top"><div class="brand">serena<span>dia</span></div><div class="topright"><span class="sub">Anime, in the know</span><button class="pill" id="lang">فارسی</button></div></header>
