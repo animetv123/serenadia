@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.0
+ * Version: 0.1.1
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -30,7 +30,8 @@ final class Serenadia_Core {
         // the classic editor so their form values and nonce are submitted
         // together with Save Draft / Publish. The REST API remains enabled
         // for the Serenadia front end.
-        add_filter( 'use_block_editor_for_post_type', array( __CLASS__, 'use_classic_editor_for_news' ), 10, 2 );
+        add_filter( 'use_block_editor_for_post_type', array( __CLASS__, 'use_classic_editor_for_news' ), 100, 2 );
+        add_filter( 'use_block_editor_for_post', array( __CLASS__, 'use_classic_editor_for_news_post' ), 100, 2 );
         add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_boxes' ) );
         add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'save_editorial_meta' ), 10, 2 );
         add_filter( 'rest_pre_insert_' . self::POST_TYPE, array( __CLASS__, 'validate_rest_publish' ), 10, 2 );
@@ -77,6 +78,11 @@ final class Serenadia_Core {
      */
     public static function use_classic_editor_for_news( $use_block_editor, $post_type ) {
         return self::POST_TYPE === $post_type ? false : $use_block_editor;
+    }
+
+    /** Force the classic editor for individual news records as well as the post type. */
+    public static function use_classic_editor_for_news_post( $use_block_editor, $post ) {
+        return ( $post instanceof WP_Post && self::POST_TYPE === $post->post_type ) ? false : $use_block_editor;
     }
 
     public static function register_content_model() {
