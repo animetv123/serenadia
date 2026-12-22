@@ -26,6 +26,11 @@ final class Serenadia_Core {
     public static function init() {
         add_action( 'init', array( __CLASS__, 'register_content_model' ) );
         add_action( 'init', array( __CLASS__, 'register_meta' ) );
+        // The editorial fields are classic PHP meta boxes. Keep this CPT on
+        // the classic editor so their form values and nonce are submitted
+        // together with Save Draft / Publish. The REST API remains enabled
+        // for the Serenadia front end.
+        add_filter( 'use_block_editor_for_post_type', array( __CLASS__, 'use_classic_editor_for_news' ), 10, 2 );
         add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_boxes' ) );
         add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'save_editorial_meta' ), 10, 2 );
         add_filter( 'rest_pre_insert_' . self::POST_TYPE, array( __CLASS__, 'validate_rest_publish' ), 10, 2 );
@@ -64,6 +69,14 @@ final class Serenadia_Core {
             __( 'Only invited Serenadia editorial members can publish news or upload its media.', 'serenadia-core' ),
             array( 'status' => 403 )
         );
+    }
+
+    /**
+     * Ensure legacy editorial meta-box fields are submitted with admin saves.
+     * This does not disable the post type REST API used by the Serenadia UI.
+     */
+    public static function use_classic_editor_for_news( $use_block_editor, $post_type ) {
+        return self::POST_TYPE === $post_type ? false : $use_block_editor;
     }
 
     public static function register_content_model() {
