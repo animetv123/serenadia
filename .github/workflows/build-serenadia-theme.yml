@@ -3,7 +3,7 @@ name: Build Serenadia WordPress Theme
 on:
   push:
     branches:
-      - feature/wordpress-theme-integration
+      - fix/mobile-controls-icons-avatar
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
