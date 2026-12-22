@@ -1,25 +1,33 @@
-# Serenadia V1
+# Serenadia
 
-A bilingual (Persian/English) WordPress starter for Serenadia, a concise anime-industry news and announcements platform.
+Serenadia is a bilingual Persian/English anime-industry briefing platform. The repository contains a WordPress starter and an independent full-platform foundation.
 
-## Structure
+## Independent application
 
-- `wp-content/themes/serenadia/` — dark responsive frontend theme.
-- `wp-content/plugins/serenadia-core/` — platform content type and editorial metadata.
+The independent application is being built on the `full-platform-foundation` branch using Next.js and Supabase. The existing WordPress starter on `main` remains separate and unchanged.
 
-## Install
+### Stack
+- Next.js App Router + TypeScript
+- Supabase Auth (Google OAuth) and PostgreSQL
+- Row Level Security for user-owned data
+- Responsive dark UI, English default with Persian RTL support
 
-1. Copy the theme directory into `wp-content/themes/`.
-2. Copy the plugin directory into `wp-content/plugins/`.
-3. Activate **Serenadia Core** first, then activate **Serenadia**.
-4. Set the site's homepage to display latest posts, then visit **Settings → Permalinks** and save once.
+### Local setup
+1. Install Node.js 20 or later.
+2. Run `npm install`.
+3. Copy `.env.example` to `.env.local` and add a Supabase project URL and anon key.
+4. Run `supabase/migrations/0001_serenadia_core.sql` in Supabase SQL Editor.
+5. Enable Google as an Auth provider in Supabase and configure OAuth redirect URLs.
+6. Run `npm run dev` and open `http://localhost:3000`.
 
-## V1 scope in this starter
+Without Supabase credentials, the UI uses sample posts; authentication and persistent data require a configured Supabase project.
 
-- Custom post type for Serenadia updates.
-- Announcement / Update type, Anime / Anime Events category, bilingual title and summary fields.
-- Source URL and verification status.
-- Dark, responsive feed and single-post template.
-- Native WordPress comments (moderation is controlled in WordPress settings).
+## Product principles
+- Editorial publishing only; public users do not create posts.
+- Every post requires English and Persian title/summary fields.
+- Newest-first feed; no recommendation algorithm.
+- User comments are pending moderation by default.
+- Experimental work must never be deployed directly to the production WordPress site.
 
-Google OAuth, user profiles, internal notifications, reports, account restrictions, and advanced engagement workflows remain follow-up implementation tasks. Do not treat this starter as production-ready until security, accessibility, translation, and end-to-end tests are completed.
+## Existing WordPress starter
+The WordPress theme and core plugin remain under `wp-content/` on the `main` branch. They are not used by the independent Next.js application.
