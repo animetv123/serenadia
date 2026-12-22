@@ -240,3 +240,29 @@ The GitHub Pages preview must remain a non-authenticated prototype. Do not simul
 - [ ] Signed-out, empty, loading, and error states designed.
 - [ ] Functional requirements and permissions documented.
 - [ ] Production WordPress remains unchanged until staging validation.
+
+
+## Preview-first delivery gate
+
+The GitHub Pages preview is the primary review environment until the product owner explicitly approves the complete V1 experience. Do not begin WordPress implementation, staging deployment, OAuth credential setup, plugin installation, hosting changes, or production migration before that approval.
+
+### Work to complete in the preview first
+- Finish every V1 reader-facing screen: Home, Search, Notifications, Profile, public profile, Post detail, Sign in, and Account settings.
+- Finish the editorial workspace, bilingual post creation/editing/preview, publication controls, history, comment moderation, reports, and moderation actions.
+- Complete all relevant interaction states: loading, empty, error, success, signed-out, restricted, confirmation, and validation feedback.
+- Review Persian RTL and English LTR, responsive desktop/mobile layouts, navigation, direct links, and refresh behavior.
+- Clearly label prototype-only behavior. Do not imply real authentication, cross-device persistence, server notifications, or production moderation where no backend exists.
+- Keep realistic demo content and provide a predictable way to inspect the main flows in the preview.
+
+### Product-owner review and approval
+1. Publish the completed prototype to the existing GitHub Pages preview from the feature branch.
+2. The product owner reviews all screens and flows and requests any visual or functional adjustments.
+3. Iterate until the product owner confirms that no further product/design changes are needed for V1.
+4. Record explicit approval in the project before starting WordPress implementation.
+
+### After approval only
+- Implement the approved experience in the WordPress staging environment.
+- Build and connect the Serenadia Core plugin and theme, including real Google OAuth, server-backed accounts, and persistent application data.
+- Validate staging behavior and security before any production rollout.
+
+This gate supersedes any earlier wording that could be read as starting backend/authentication implementation before the preview review is complete. Planning and documenting future architecture is allowed; executing it is deferred.
