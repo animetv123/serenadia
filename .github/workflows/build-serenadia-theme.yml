@@ -1,0 +1,31 @@
+name: Build Serenadia WordPress Theme
+
+on:
+  push:
+    branches:
+      - feature/wordpress-theme-integration
+    paths:
+      - "wordpress-theme/serenadia/**"
+      - ".github/workflows/build-serenadia-theme.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-theme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Create installable theme ZIP
+        run: |
+          cd wordpress-theme
+          zip -r ../serenadia-wordpress-theme.zip serenadia
+      - name: Upload theme ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: serenadia-wordpress-theme
+          path: serenadia-wordpress-theme.zip
+          if-no-files-found: error
+          retention-days: 14
