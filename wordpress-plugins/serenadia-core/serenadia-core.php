@@ -14,6 +14,7 @@ defined( 'ABSPATH' ) || exit;
 final class Serenadia_Core {
     const POST_TYPE = 'serenadia_news';
     const TAXONOMY  = 'serenadia_news_category';
+    const TYPE_TAXONOMY = 'serenadia_news_type';
     const META_KEYS = array(
         'title_fa',
         'content_fa',
@@ -78,6 +79,22 @@ final class Serenadia_Core {
             )
         );
 
+        register_taxonomy(
+            self::TYPE_TAXONOMY,
+            self::POST_TYPE,
+            array(
+                'labels' => array(
+                    'name'          => __( 'News Types', 'serenadia-core' ),
+                    'singular_name' => __( 'News Type', 'serenadia-core' ),
+                ),
+                'public'            => true,
+                'hierarchical'      => false,
+                'show_in_rest'      => true,
+                'rest_base'         => 'news-types',
+                'rewrite'           => array( 'slug' => 'news-type' ),
+            )
+        );
+
         if ( ! get_option( 'serenadia_core_terms_seeded' ) ) {
             foreach ( array( 'Anime', 'Anime Events' ) as $term_name ) {
                 if ( ! term_exists( $term_name, self::TAXONOMY ) ) {
@@ -85,6 +102,15 @@ final class Serenadia_Core {
                 }
             }
             update_option( 'serenadia_core_terms_seeded', 1 );
+        }
+
+        if ( ! get_option( 'serenadia_core_types_seeded' ) ) {
+            foreach ( array( 'Announcement', 'Update' ) as $type_name ) {
+                if ( ! term_exists( $type_name, self::TYPE_TAXONOMY ) ) {
+                    wp_insert_term( $type_name, self::TYPE_TAXONOMY );
+                }
+            }
+            update_option( 'serenadia_core_types_seeded', 1 );
         }
     }
 
