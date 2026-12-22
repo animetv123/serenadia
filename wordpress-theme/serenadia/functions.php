@@ -169,10 +169,16 @@ add_action(
         $user = get_user_by( 'email', $email );
         $is_existing = (bool) $user;
 
+        if ( $user && in_array( 'administrator', (array) $user->roles, true ) ) {
+            wp_safe_redirect( add_query_arg( 'serenadia_notice', 'invalid', admin_url( 'users.php?page=serenadia-editorial-access' ) ) );
+            exit;
+        }
+
         if ( $user ) {
             $user->set_role( $role );
         } else {
-            $base_login = sanitize_user( current( explode( '@', $email ) ), true );
+            $email_parts = explode( '@', $email );
+            $base_login = sanitize_user( $email_parts[0], true );
             if ( '' === $base_login ) {
                 $base_login = 'serenadia-member';
             }
@@ -199,7 +205,7 @@ add_action(
         if ( $is_existing ) {
             $message = "You have been granted editorial access to Serenadia. Sign in with your existing account:\n\n" . wp_login_url( home_url( '/' ) );
             $sent = wp_mail( $email, $subject, $message );
-            $notice = 'existing';
+            $notice = $sent ? 'existing' : 'mail_error';
         } else {
             $key = get_password_reset_key( $user );
             if ( is_wp_error( $key ) ) {
