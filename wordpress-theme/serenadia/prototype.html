@@ -206,3 +206,4 @@ document.addEventListener('input',function(e){if(e.target&&e.target.id&&e.target
 loadProfileFromBrowser();serenadiaLoadNews();if(!resolvePostRoute()&&!resolveProfileRoute()&&window.location.hash.indexOf('#profile/')===0){accountView='profile';page='Profile'}render();window.addEventListener('hashchange',function(){if(resolvePostRoute()||resolveProfileRoute()){render();return}detailId=null;if(accountView==='public-profile'){accountView='profile';page='Profile'}render()});
 })();
 </script></body></html>
+<!-- Build refreshed after notification action button polish. -->
