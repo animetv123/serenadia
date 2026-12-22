@@ -141,6 +141,47 @@ When the backend is introduced:
 - Existing V1 prototype data under the legacy `serenadia.profile.v1` key is migrated into the active account namespace when it can be read safely. The legacy key is retained as a recovery source; migration does not delete it.
 - This is browser-local separation only. The current prototype still has no real Google sign-in or account-switching flow. Production account isolation must be enforced server-side using the authenticated user ID, never a client-controlled storage key.
 
+## Production authentication contract (Google OAuth)
+
+The GitHub Pages preview must remain a non-authenticated prototype. Do not simulate a successful Google sign-in, create a trusted account from browser input, or treat a local `accountId` as proof of identity.
+
+### Required production flow
+1. The user selects **Continue with Google** and the browser navigates to a same-origin backend endpoint such as `GET /api/auth/google/start`.
+2. The backend creates and stores a one-time OAuth `state` value (and PKCE verifier where supported), then redirects to Google's authorization endpoint using the registered client ID and exact redirect URI.
+3. Google redirects to the backend callback. The backend validates `state`, exchanges the authorization code server-to-server, verifies the Google ID token signature, issuer, audience, expiry, and nonce, and obtains the stable Google subject identifier.
+4. The backend finds or creates a Serenadia user keyed by the provider plus stable provider subject. Email is an attribute, not the primary identity key. First sign-in creates the account automatically.
+5. The backend issues a fresh opaque session and sets it in a Secure, HttpOnly, SameSite=Lax cookie. The browser receives only safe profile/session status data; no access token, refresh token, client secret, or ID token is exposed to JavaScript.
+6. The frontend requests `GET /api/session` to hydrate the signed-in state. Sign-out calls `POST /api/auth/logout`, revokes or invalidates the server session, clears the cookie, and returns the UI to the signed-out state.
+
+### Minimum API contract
+- `GET /api/auth/google/start`: initiate OAuth and redirect; validate allowed return paths.
+- `GET /api/auth/google/callback`: validate OAuth response and create the server session.
+- `GET /api/session`: return `{ authenticated, user }`; user contains only public/safe fields such as `id`, `displayName`, `username`, `avatarUrl`, and `preferredLanguage`.
+- `POST /api/auth/logout`: invalidate the current session and clear its cookie.
+- All account-owned APIs derive the user ID from the validated server session. Never accept a client-supplied `accountId` or `userId` as authorization.
+
+### Data and security requirements
+- Persist users with an immutable server-generated ID; persist OAuth identities with a unique constraint on `provider + providerSubject`. Do not key accounts by mutable username or email.
+- Keep OAuth client secrets and token exchange exclusively on the backend. Register exact production and staging redirect URIs in Google Cloud; never commit credentials to this repository or GitHub Pages.
+- Use HTTPS, one-time state validation, secure session rotation, CSRF protection for state-changing cookie-authenticated requests, rate limits, and safe redirect allowlists.
+- Support account linking only through an authenticated, explicitly confirmed flow; do not silently merge accounts based on matching email strings.
+- Sign-out must not erase server-side profile, likes, or notifications. A later sign-in restores data from the server, not from another browser's local storage.
+- Keep the existing browser-local account namespace as prototype-only migration/recovery data. It must not be promoted to a production identity or automatically merged into a Google account.
+
+### Frontend states and acceptance criteria
+- Provide loading, signed-out, signed-in, OAuth-cancelled, and authentication-error states in both English and Persian.
+- While OAuth is pending, prevent duplicate initiation and show a clear progress state.
+- A callback error must not create a session or expose provider error details to the user.
+- Reloading after successful sign-in restores the session through `/api/session`; signing out invalidates it on the server.
+- A first-time Google identity creates exactly one Serenadia user; repeat sign-ins resolve to the same immutable user ID.
+- No UI may claim that sign-in, sign-out, account creation, or cross-device sync is real until these backend behaviors are connected and tested.
+
+### Deployment prerequisites before enabling the button
+- Choose and deploy the production backend/API and session store.
+- Create Google OAuth credentials and configure authorized origins and callback URLs for staging and production.
+- Configure secrets in the backend deployment environment, not in this repository.
+- Add database migrations and integration tests for account creation, repeat sign-in, callback failures, session expiry, logout, and authorization boundaries.
+
 ## Accounts, safety, and moderation
 
 - Google OAuth sign-in; first sign-in creates the account automatically.
