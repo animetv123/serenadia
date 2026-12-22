@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/mobile-controls-icons-avatar
+      - feature/invite-only-editorial-access
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
