@@ -76,6 +76,55 @@ A post has a dedicated page, with a stable URL pattern such as `/post/12345`.
 - Interactions: Like, Comment, Share, Report, View Count. Bookmarks and follows are out of V1.
 - Comments are subject to editorial/admin moderation.
 
+## Notifications — backend-ready data contract
+
+Notifications are independent records addressed to a specific account. They must not be treated as a permanent side effect of rendering the public post feed.
+
+### Notification record
+
+Required fields:
+- `id`: immutable unique identifier (UUID/ULID).
+- `recipient_user_id`: stable internal account ID; do not use a mutable username as the ownership key.
+- `type`: controlled event type, initially `post_published`.
+- `post_id`: related post ID; nullable only for future notification types that do not reference a post.
+- `created_at`: server-generated UTC timestamp.
+- `read_at`: nullable UTC timestamp; null means unread.
+- `payload`: optional structured, non-sensitive event metadata. Do not store rendered HTML.
+- `schema_version`: integer for future payload evolution.
+
+### API and behavior requirements
+
+- List notifications only for the authenticated recipient; never accept a client-supplied recipient ID as authorization.
+- Return newest first, with cursor-based pagination.
+- Mark one notification read by setting `read_at`; mark-all-read applies only to the authenticated recipient's records.
+- The unread badge is derived from unread records for the current account and is visually capped at `99+`.
+- Opening a related post marks that notification read, without changing other notifications.
+- Enforce uniqueness/idempotency for the event-recipient pair so retries cannot create duplicate publication alerts.
+- Create publication notifications from a trusted server-side publish event, not from page rendering or client-side feed initialization.
+- Keep notification delivery in-site only for V1. Push, email, and real-time delivery are out of scope.
+- Store timestamps in UTC and localize display text at read time using the user's language preference.
+- Notification queries and updates must be scoped by authenticated account ID.
+
+### Migration from the current prototype
+
+The GitHub Pages prototype currently derives publication alerts from the local post list and stores read flags in browser storage, partitioned by username. This is demonstration behavior only and is not a source of truth.
+
+When the backend is introduced:
+1. Create real account IDs and notification records from trusted publication events.
+2. Do not blindly import browser-local read flags as authoritative server state.
+3. Avoid generating a second alert for posts already represented by an existing event-recipient record.
+4. Keep the UI contract simple: notification ID, type, related post ID, creation time, and read time.
+5. Remove the prototype's derived-notification fallback only after the authenticated API is available and validated.
+
+### V1 acceptance criteria
+
+- [ ] A user can only list and update their own notifications.
+- [ ] Publishing a post creates at most one notification per eligible recipient.
+- [ ] Read/unread state survives sign-out and sign-in and is consistent across devices.
+- [ ] Mark-one-read, mark-all-read, pagination, and unread count are server-backed.
+- [ ] Persian and English notification text is rendered from the same event data.
+- [ ] Feed rendering never creates notifications.
+
 ## Accounts, safety, and moderation
 
 - Google OAuth sign-in; first sign-in creates the account automatically.
