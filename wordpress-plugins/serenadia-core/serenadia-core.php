@@ -56,7 +56,7 @@ final class Serenadia_Core {
                 'rewrite'             => array( 'slug' => 'news', 'with_front' => false ),
                 'menu_icon'           => 'dashicons-format-aside',
                 'supports'            => array( 'title', 'editor', 'excerpt', 'thumbnail', 'author', 'revisions' ),
-                'capability_type'     => array( 'serenadia_news', 'serenadia_news_items' ),
+                'capability_type'     => 'post',
                 'map_meta_cap'        => true,
                 'show_in_nav_menus'   => true,
             )
