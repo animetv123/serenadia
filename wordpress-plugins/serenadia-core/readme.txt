@@ -26,4 +26,4 @@ Installation:
 2. Open Settings > Permalinks and click Save Changes once to refresh rewrite rules.
 3. Find Serenadia News in the WordPress admin menu. Assign each item a category and a news type (Announcement or Update).
 
-This first milestone provides the content model and REST foundation. It does not yet connect the existing front-end prototype to live WordPress data, nor does it implement user likes, comments, notifications, or Google OAuth.
+The Serenadia theme now connects its public feed and editorial workspace to this REST API. Editorial users can create drafts, publish, edit, unpublish, and upload featured images. Public visitors can read published news. This plugin still does not implement reader Google OAuth, real user profiles, likes, comments, reports, persistent moderation, or real notification delivery.
