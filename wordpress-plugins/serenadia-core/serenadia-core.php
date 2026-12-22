@@ -55,7 +55,7 @@ final class Serenadia_Core {
                 'has_archive'         => true,
                 'rewrite'             => array( 'slug' => 'news', 'with_front' => false ),
                 'menu_icon'           => 'dashicons-format-aside',
-                'supports'            => array( 'title', 'editor', 'excerpt', 'thumbnail', 'author', 'revisions' ),
+                'supports'            => array( 'title', 'editor', 'excerpt', 'thumbnail', 'author', 'revisions', 'custom-fields' ),
                 'capability_type'     => 'post',
                 'map_meta_cap'        => true,
                 'show_in_nav_menus'   => true,
@@ -128,7 +128,7 @@ final class Serenadia_Core {
                         'single' => true,
                         'show_in_rest' => true,
                         'auth_callback' => function( $allowed, $meta_key, $post_id ) {
-                            return current_user_can( 'edit_post', $post_id );
+                            return $post_id ? current_user_can( 'edit_post', $post_id ) : current_user_can( 'edit_posts' );
                         },
                     )
                 )
