@@ -15,6 +15,16 @@ if ( is_readable( $prototype_file ) ) {
         'window.SERENADIA_EDITORIAL_ALLOWED = ' . $editorial_allowed . ';',
         $prototype_html
     );
+    $api_config = array(
+        'restRoot' => esc_url_raw( rest_url( 'wp/v2/' ) ),
+        'nonce'    => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+        'canEdit'  => is_user_logged_in() && current_user_can( 'edit_posts' ) && post_type_exists( 'serenadia_news' ),
+    );
+    $prototype_html = str_replace(
+        '/*SERENADIA_API_CONFIG*/',
+        'window.SERENADIA_API = ' . wp_json_encode( $api_config, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT ) . ';',
+        $prototype_html
+    );
     nocache_headers();
     echo $prototype_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- trusted theme template.
     exit;
