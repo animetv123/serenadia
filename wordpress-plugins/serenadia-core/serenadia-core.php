@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.1
+ * Version: 0.1.2
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -142,6 +142,9 @@ final class Serenadia_Core {
                 'public'            => true,
                 'hierarchical'      => false,
                 'show_in_rest'      => true,
+                'show_ui'           => false,
+                'show_admin_column' => false,
+                'meta_box_cb'       => false,
                 'rest_base'         => 'news-types',
                 'rewrite'           => array( 'slug' => 'news-type' ),
             )
