@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.2
+ * Version: 0.1.3
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -26,6 +26,7 @@ final class Serenadia_Core {
     public static function init() {
         add_action( 'init', array( __CLASS__, 'register_content_model' ) );
         add_action( 'init', array( __CLASS__, 'register_meta' ) );
+        add_action( 'rest_api_init', array( __CLASS__, 'register_comment_routes' ) );
         // The editorial fields are classic PHP meta boxes. Keep this CPT on
         // the classic editor so their form values and nonce are submitted
         // together with Save Draft / Publish. The REST API remains enabled
@@ -356,6 +357,104 @@ final class Serenadia_Core {
             return new WP_Error( 'serenadia_bilingual_fields_required', __( 'English and Persian titles and bodies, plus the content source, are required before publishing.', 'serenadia-core' ), array( 'status' => 400 ) );
         }
         return $prepared_post;
+    }
+
+
+    /**
+     * Public readers may submit comments; comments remain pending until an editor approves them.
+     */
+    public static function register_comment_routes() {
+        register_rest_route(
+            'serenadia/v1',
+            '/comments',
+            array(
+                array(
+                    'methods'             => WP_REST_Server::READABLE,
+                    'callback'            => array( __CLASS__, 'get_public_comments' ),
+                    'permission_callback' => '__return_true',
+                    'args'                => array(
+                        'post_id' => array( 'required' => true, 'sanitize_callback' => 'absint' ),
+                    ),
+                ),
+                array(
+                    'methods'             => WP_REST_Server::CREATABLE,
+                    'callback'            => array( __CLASS__, 'submit_public_comment' ),
+                    'permission_callback' => '__return_true',
+                ),
+            )
+        );
+    }
+
+    public static function get_public_comments( $request ) {
+        $post_id = absint( $request->get_param( 'post_id' ) );
+        $post = get_post( $post_id );
+        if ( ! $post || self::POST_TYPE !== $post->post_type || 'publish' !== $post->post_status ) {
+            return new WP_Error( 'serenadia_comment_post_not_found', __( 'This news item is not available for comments.', 'serenadia-core' ), array( 'status' => 404 ) );
+        }
+        $comments = get_comments( array(
+            'post_id' => $post_id,
+            'status'  => 'approve',
+            'type'    => 'serenadia',
+            'orderby' => 'comment_date_gmt',
+            'order'   => 'ASC',
+            'number'  => 100,
+        ) );
+        return rest_ensure_response( array_map( function( $comment ) {
+            return array(
+                'id'   => (string) $comment->comment_ID,
+                'post' => (string) $comment->comment_post_ID,
+                'user' => $comment->comment_author,
+                'text' => $comment->comment_content,
+                'date' => get_date_from_gmt( $comment->comment_date_gmt, 'M j, Y · H:i' ),
+            );
+        }, $comments ) );
+    }
+
+    public static function submit_public_comment( $request ) {
+        $post_id = absint( $request->get_param( 'post_id' ) );
+        $post = get_post( $post_id );
+        if ( ! $post || self::POST_TYPE !== $post->post_type || 'publish' !== $post->post_status ) {
+            return new WP_Error( 'serenadia_comment_post_not_found', __( 'This news item is not available for comments.', 'serenadia-core' ), array( 'status' => 404 ) );
+        }
+
+        $author = sanitize_text_field( (string) $request->get_param( 'author' ) );
+        $content = trim( wp_kses( (string) $request->get_param( 'content' ), array() ) );
+        if ( function_exists( 'mb_substr' ) ) {
+            $author = mb_substr( $author, 0, 60 );
+        } else {
+            $author = substr( $author, 0, 60 );
+        }
+        if ( '' === $author || strlen( $author ) < 2 || '' === $content || strlen( $content ) < 2 || strlen( $content ) > 4000 ) {
+            return new WP_Error( 'serenadia_comment_invalid', __( 'Please enter a name and a comment between 2 and 1,000 characters.', 'serenadia-core' ), array( 'status' => 400 ) );
+        }
+        if ( preg_match( '/(.)\\1{9,}/u', $content ) ) {
+            return new WP_Error( 'serenadia_comment_invalid', __( 'Please revise your comment before submitting.', 'serenadia-core' ), array( 'status' => 400 ) );
+        }
+
+        $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
+        $rate_key = 'serenadia_comment_rate_' . hash( 'sha256', $ip . '|' . $post_id );
+        if ( get_transient( $rate_key ) ) {
+            return new WP_Error( 'serenadia_comment_rate_limited', __( 'Please wait a moment before submitting another comment.', 'serenadia-core' ), array( 'status' => 429 ) );
+        }
+
+        $comment_id = wp_insert_comment( array(
+            'comment_post_ID'      => $post_id,
+            'comment_author'       => $author,
+            'comment_author_email' => '',
+            'comment_content'      => $content,
+            'comment_type'         => 'serenadia',
+            'comment_approved'     => 0,
+            'user_id'              => get_current_user_id(),
+        ) );
+        if ( ! $comment_id ) {
+            return new WP_Error( 'serenadia_comment_save_failed', __( 'Your comment could not be saved. Please try again.', 'serenadia-core' ), array( 'status' => 500 ) );
+        }
+        set_transient( $rate_key, 1, 20 );
+        return new WP_REST_Response( array(
+            'id'      => (string) $comment_id,
+            'status'  => 'pending',
+            'message' => __( 'Your comment was submitted and is waiting for editorial review.', 'serenadia-core' ),
+        ), 201 );
     }
 
     public static function publish_notice() {
