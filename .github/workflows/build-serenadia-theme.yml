@@ -5,6 +5,7 @@ on:
     branches:
       - fix/mobile-controls-icons-avatar
       - feature/invite-only-editorial-access
+      - feature/connect-wordpress-news-api
       - main
     paths:
       - "wordpress-theme/serenadia/**"
@@ -20,6 +21,22 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Validate PHP templates
+        run: |
+          php -l wordpress-theme/serenadia/index.php
+          php -l wordpress-theme/serenadia/functions.php
+      - name: Validate prototype JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("wordpress-theme/serenadia/prototype.html").read_text()
+          scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+          if not scripts:
+              raise SystemExit("No inline application script found")
+          Path("/tmp/serenadia-prototype.js").write_text("\\n".join(scripts))
+          PY
+          node --check /tmp/serenadia-prototype.js
       - name: Create installable theme ZIP
         run: |
           cd wordpress-theme
