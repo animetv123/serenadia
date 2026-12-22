@@ -1,16 +1,22 @@
 <?php
 /**
- * Main template for the initial Serenadia prototype wrapper.
- *
- * The original approved prototype is served unchanged in this first milestone.
- * WordPress content/API integration will be added in later iterations.
+ * Main template for the approved Serenadia prototype.
+ * Editorial access is injected from the authenticated WordPress session.
  */
 defined( 'ABSPATH' ) || exit;
 
 $prototype_file = get_template_directory() . '/prototype.html';
 
 if ( is_readable( $prototype_file ) ) {
-    readfile( $prototype_file );
+    $prototype_html = file_get_contents( $prototype_file );
+    $editorial_allowed = serenadia_user_can_access_editorial() ? 'true' : 'false';
+    $prototype_html = str_replace(
+        '/*SERENADIA_EDITORIAL_ACCESS*/',
+        'window.SERENADIA_EDITORIAL_ALLOWED = ' . $editorial_allowed . ';',
+        $prototype_html
+    );
+    nocache_headers();
+    echo $prototype_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- trusted theme template.
     exit;
 }
 
