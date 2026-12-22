@@ -107,7 +107,7 @@ Required fields:
 
 ### Migration from the current prototype
 
-The GitHub Pages prototype currently derives publication alerts from the local post list and stores read flags in browser storage, partitioned by username. This is demonstration behavior only and is not a source of truth.
+The GitHub Pages prototype currently derives publication alerts from the local post list and stores them in browser storage. Its local `accountId` is a stable, prototype-only owner key, separate from the mutable username; it is not a real authenticated account ID and is not a source of truth.
 
 When the backend is introduced:
 1. Create real account IDs and notification records from trusted publication events.
@@ -124,6 +124,14 @@ When the backend is introduced:
 - [ ] Mark-one-read, mark-all-read, pagination, and unread count are server-backed.
 - [ ] Persian and English notification text is rendered from the same event data.
 - [ ] Feed rendering never creates notifications.
+
+## Prototype account identity
+
+- The browser prototype assigns each local profile a persistent `accountId` independent of `username`.
+- Prototype notification records carry `recipientAccountId` for ownership and retain `recipientUsername` only as a display/legacy migration field.
+- Renaming a username updates the display field for notifications owned by the same local account without changing `accountId`.
+- Legacy username-scoped notification records are migrated to the current local account where ownership can be safely inferred from the current or redirected username.
+- These local identifiers are not secure, globally unique, authenticated, or portable across devices. Production must use a server-issued immutable user ID and authorize every notification query/update against the authenticated session.
 
 ## Accounts, safety, and moderation
 
