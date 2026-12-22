@@ -1,0 +1,136 @@
+# Serenadia — Product & Design Specification
+
+**Version:** V1 planning baseline  
+**Status:** Design and product completion phase  
+**Repository:** `animetv123/serenadia`
+
+## Product direction
+
+Serenadia is a bilingual (Persian/English) anime-industry news and announcements platform. It is an editorial publication, not a user-generated blog. The editorial team publishes posts; readers can create accounts and interact within moderation rules.
+
+The current GitHub Pages site is a visual prototype only. It must not be represented as a production service: authentication, persistence, notifications, moderation, and analytics are not live yet.
+
+## Design system
+
+- Background: `#0B0B0F`
+- Cards: `#17171D`
+- Primary text: `#FFFFFF`
+- Muted text: `#A1A1AA`
+- Borders: `#34343B`
+- Accent: neutral grayscale only; no purple, pink, or saturated accent colors.
+- Dark, restrained, editorial visual language.
+- Responsive desktop navigation and mobile bottom navigation.
+- Feed ordered newest first; no recommendation algorithm and no sidebar feed column.
+- Images retain their original aspect ratio. Video is embedded or linked, not uploaded as a platform-hosted video in V1.
+
+## Information architecture
+
+Primary navigation:
+1. Home
+2. Search
+3. Notifications
+4. Profile
+
+Supporting views:
+- Post detail
+- Sign in / account creation
+- Account settings
+- Editorial/admin workspace
+- Moderation and reports
+
+## Editorial content model
+
+Each post is one record with required English and Persian translations. English is the default display language.
+
+Post types:
+- Announcement
+- Update
+
+Categories:
+- Anime
+- Anime Events
+
+Required post fields:
+- English title and body
+- Persian title and body
+- One lead image
+- Content source URL/reference
+- Image source URL/reference
+- Verification state: Verified, Reported, or Unconfirmed
+- Publication timestamp
+- Editorial author
+- Engagement counters: likes, views, shares, comments
+
+A post has a dedicated page, with a stable URL pattern such as `/post/12345`.
+
+## Reader experience
+
+- Visitors can read all public posts without signing in.
+- Sign-in is required to like, comment, or report.
+- Search covers both languages and searches titles and body text.
+- Search filters: All, Announcement, Update; newest first.
+- Notifications are in-site only in V1, with read/unread state and a badge capped visually at 99+.
+- Profile fields: display name, unique username, avatar, bio, joined date.
+- Profile URL pattern: `/profile/username`.
+- Username changes are limited to once every 30 days; old profile URLs redirect.
+- Interactions: Like, Comment, Share, Report, View Count. Bookmarks and follows are out of V1.
+- Comments are subject to editorial/admin moderation.
+
+## Accounts, safety, and moderation
+
+- Google OAuth sign-in; first sign-in creates the account automatically.
+- Account reports and comment reports.
+- Moderator actions: warning, temporary restrictions (24 hours, 7 days, 30 days), and permanent ban.
+- Keep a moderation action history.
+- Provide an appeal route by email.
+- Account settings and account deletion with a 30-day deletion grace period.
+
+## Editorial workspace
+
+- Create drafts and publish immediately.
+- Edit published posts and retain edit history.
+- Manage content and image sources.
+- Set and update verification state.
+- Preview posts before publishing.
+- Moderate comments and review reports.
+- Scheduling is intentionally excluded from V1.
+
+## Delivery sequence
+
+### Phase 1 — Complete the product design
+- Finalize all reader-facing screens and responsive states.
+- Finalize post detail, search, notifications, profile, sign-in, and settings views.
+- Design editorial workspace and moderation flows.
+- Use realistic sample content, but label prototype-only behavior clearly.
+- Review navigation, empty states, loading states, and signed-out states.
+
+### Phase 2 — Implement and validate functionality
+- Implement bilingual content handling and search.
+- Implement authentication and user profiles.
+- Implement post interactions and notifications.
+- Implement editorial publishing, verification, reports, and moderation.
+- Validate permissions, abuse prevention, and account deletion behavior.
+
+### Phase 3 — WordPress packaging and integration
+- Convert the approved UI into the Serenadia WordPress theme.
+- Keep domain-specific content and behavior in the Serenadia Core plugin.
+- Preserve a clean boundary so the backend can later move to a dedicated service.
+- Test on a staging site before touching the production WordPress site.
+
+## Architecture guardrails
+
+- Do not modify the existing production WordPress site during design and prototyping.
+- Keep the GitHub Pages preview independent; GitHub Pages cannot execute PHP or provide production persistence.
+- Do not place secrets, OAuth credentials, or private keys in the public repository.
+- Keep the theme responsible for presentation and the core plugin responsible for content types, business rules, and integrations.
+- Any prototype-only interaction must be clearly distinguished from a real persisted feature.
+
+## V1 acceptance checklist
+
+- [ ] All primary and supporting screens designed.
+- [ ] Desktop and mobile layouts reviewed.
+- [ ] English and Persian layouts reviewed, including right-to-left behavior.
+- [ ] Post detail and editorial workflows designed.
+- [ ] Signed-out, empty, loading, and error states designed.
+- [ ] Functional requirements and permissions documented.
+- [ ] Production WordPress remains unchanged until staging validation.
