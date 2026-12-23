@@ -50,4 +50,5 @@ The Serenadia theme now connects its public feed and editorial workspace to this
 
 
 = 0.2.7 =
-* Sync removal and replacement of Serenadia news featured images with the WordPress Media Library; permanently delete old image files only after checking for other site references.
+* Add administrator-only in-site Media Library management from Serenadia, with unused-image scanning, previews and confirmed permanent deletion.
+* Sync removal and replacement of Serenadia news featured images with WordPress; delete old image files and generated sizes only after conservative reference checks.
