@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.0
+ * Version: 0.2.1
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -29,6 +29,7 @@ final class Serenadia_Core {
         add_action( 'init', array( __CLASS__, 'register_meta' ) );
         add_action( 'rest_api_init', array( __CLASS__, 'register_comment_routes' ) );
         add_action( 'rest_api_init', array( __CLASS__, 'register_announcement_routes' ) );
+        add_action( 'rest_api_init', array( __CLASS__, 'register_author_rest_field' ) );
         // The editorial fields are classic PHP meta boxes. Keep this CPT on
         // the classic editor so their form values and nonce are submitted
         // together with Save Draft / Publish. The REST API remains enabled
@@ -176,6 +177,44 @@ final class Serenadia_Core {
             }
             update_option( 'serenadia_core_types_seeded', 1 );
         }
+    }
+
+    /** Expose the public-facing author identity and Serenadia profile image on news REST responses. */
+    public static function register_author_rest_field() {
+        register_rest_field( self::POST_TYPE, 'serenadia_author', array(
+            'get_callback' => function( $post_data ) {
+                $post_id = isset( $post_data['id'] ) ? absint( $post_data['id'] ) : 0;
+                $post = $post_id ? get_post( $post_id ) : null;
+                if ( ! $post ) return array( 'name' => 'Serenadia Editorial', 'avatar_url' => '' );
+                $user = get_userdata( (int) $post->post_author );
+                if ( ! $user ) return array( 'name' => 'Serenadia Editorial', 'avatar_url' => '' );
+
+                $is_team = user_can( $user, 'manage_options' ) || user_can( $user, 'serenadia_access_editorial' );
+                $attachment_id = $is_team ? (int) get_user_meta( $user->ID, 'serenadia_avatar_attachment_id', true ) : 0;
+                $avatar_url = $attachment_id ? wp_get_attachment_image_url( $attachment_id, 'thumbnail' ) : false;
+
+                if ( ! $avatar_url ) {
+                    $avatar_key = sanitize_key( (string) get_user_meta( $user->ID, 'serenadia_avatar_key', true ) );
+                    if ( ! in_array( $avatar_key, array( 'cat', 'fox', 'panda', 'bunny' ), true ) ) $avatar_key = 'cat';
+                    $avatar_url = trailingslashit( get_stylesheet_directory_uri() ) . 'assets/avatars/' . $avatar_key . '.svg';
+                }
+
+                return array(
+                    'name' => sanitize_text_field( $user->display_name ),
+                    'avatar_url' => esc_url_raw( $avatar_url ),
+                );
+            },
+            'schema' => array(
+                'description' => 'Public Serenadia post author display name and profile avatar.',
+                'type' => 'object',
+                'context' => array( 'view', 'embed' ),
+                'readonly' => true,
+                'properties' => array(
+                    'name' => array( 'type' => 'string' ),
+                    'avatar_url' => array( 'type' => 'string', 'format' => 'uri' ),
+                ),
+            ),
+        ) );
     }
 
     public static function register_meta() {
