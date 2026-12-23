@@ -3,7 +3,7 @@ Contributors: serenadia
 Tags: news, editorial, bilingual
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 0.2.10
+Stable tag: 0.2.11
 License: GPLv2 or later
 
 Core editorial content model for Serenadia.
@@ -40,6 +40,12 @@ The Serenadia theme now connects its public feed and editorial workspace to this
 
 
 == Changelog ==
+
+= 0.2.11 =
+* Fix featured-image removal so the current thumbnail metadata is not mistaken for a separate media reference.
+* Add an explicit editor-only endpoint to detach featured images and safely remove unused attachments.
+* Verify permanent media deletion actually removes the WordPress attachment record.
+
 
 = 0.2.3 =
 * Display social links, contact email and legal text on the unified About & Contact page instead of the site footer.
