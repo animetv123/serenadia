@@ -15,6 +15,7 @@ final class Serenadia_Community {
         add_action( 'init', array( __CLASS__, 'register_private_types' ) );
         add_action( 'init', array( __CLASS__, 'install_likes_table' ), 20 );
         add_action( 'rest_api_init', array( __CLASS__, 'routes' ), 20 );
+        add_filter( 'auth_cookie_expiration', array( __CLASS__, 'member_session_lifetime' ), 10, 3 );
         add_filter( 'rest_pre_dispatch', array( __CLASS__, 'intercept_comments' ), 20, 3 );
     }
 
@@ -83,6 +84,12 @@ final class Serenadia_Community {
         register_rest_route( 'serenadia/v1', '/moderation/reports/(?P<id>\d+)/decision', array(
             'methods' => 'POST', 'callback' => array( __CLASS__, 'decide_report' ), 'permission_callback' => array( __CLASS__, 'moderator' ),
         ) );
+    }
+
+    public static function member_session_lifetime( $length, $user_id, $remember ) {
+        $user = get_user_by( 'id', $user_id );
+        if ( $remember && $user && in_array( 'subscriber', (array) $user->roles, true ) ) return YEAR_IN_SECONDS;
+        return $length;
     }
 
     public static function logged_in() { return is_user_logged_in(); }
@@ -232,6 +239,20 @@ final class Serenadia_Community {
         if ( self::NOTICE_TYPE !== get_post_type( $id ) || (int) get_post_meta( $id, 'recipient_id', true ) !== get_current_user_id() ) return self::error( 'serenadia_notice_not_found', 'Notification not found.', 404 );
         update_post_meta( $id, 'is_read', 1 );
         return rest_ensure_response( array( 'read' => true ) );
+    }
+
+    public static function moderation_reports() {
+        $items = get_posts( array( 'post_type' => self::REPORT_TYPE, 'post_status' => 'private', 'numberposts' => 100, 'orderby' => 'date', 'order' => 'DESC' ) );
+        return rest_ensure_response( array_map( function( $item ) {
+            return array( 'id' => $item->ID, 'kind' => get_post_meta( $item->ID, 'target_kind', true ), 'target_id' => (int) get_post_meta( $item->ID, 'target_id', true ), 'reason' => $item->post_content, 'reporter_id' => (int) $item->post_author, 'status' => get_post_meta( $item->ID, 'report_status', true ), 'date' => get_post_time( 'c', true, $item ) );
+        }, $items ) );
+    }
+
+    public static function moderation_comments() {
+        $items = get_comments( array( 'type' => 'serenadia', 'status' => 'approve', 'number' => 100, 'orderby' => 'comment_date_gmt', 'order' => 'DESC' ) );
+        return rest_ensure_response( array_map( function( $comment ) {
+            return array( 'id' => (int) $comment->comment_ID, 'post_id' => (int) $comment->comment_post_ID, 'author_id' => (int) $comment->user_id, 'author' => $comment->comment_author, 'content' => $comment->comment_content, 'date' => get_date_from_gmt( $comment->comment_date_gmt, 'c' ) );
+        }, $items ) );
     }
 
     public static function delete_comment( $request ) {
