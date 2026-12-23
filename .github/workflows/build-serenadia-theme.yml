@@ -18,6 +18,7 @@ on:
       - feat/platform-install-guide-apk-upload
       - feat/final-install-contact-menu-polish
       - fix/hamburger-install-contact-polish
+      - fix/serenadia-media-library-sync
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
