@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.8
+ * Version: 0.2.9
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -708,6 +708,7 @@ final class Serenadia_Editorial_Manager {
      * @var array<int,int>
      */
     private static $pending_media_by_post = array();
+    private static $pending_thumbnail_updates = array();
 
     public static function init() {
         add_action( 'rest_api_init', array( __CLASS__, 'routes' ), 30 );
@@ -715,7 +716,10 @@ final class Serenadia_Editorial_Manager {
         // removed or replaced in Serenadia. Only delete an attachment after
         // checking that it is not referenced anywhere else on this site.
         add_action( 'deleted_post_meta', array( __CLASS__, 'cleanup_removed_thumbnail' ), 10, 4 );
-        add_action( 'updated_post_meta', array( __CLASS__, 'cleanup_replaced_thumbnail' ), 10, 5 );
+        add_filter( 'update_post_metadata', array( __CLASS__, 'remember_previous_thumbnail' ), 10, 5 );
+        // WordPress's updated_post_meta action supplies four arguments; capture
+        // the previous thumbnail value in the pre-update filter instead.
+        add_action( 'updated_post_meta', array( __CLASS__, 'cleanup_replaced_thumbnail' ), 10, 4 );
         add_action( 'before_delete_post', array( __CLASS__, 'remember_post_thumbnail' ), 10, 2 );
         add_action( 'deleted_post', array( __CLASS__, 'cleanup_deleted_post_thumbnail' ), 10, 2 );
     }
@@ -1038,9 +1042,17 @@ final class Serenadia_Editorial_Manager {
     /**
      * Handle a featured image replaced by another attachment.
      */
-    public static function cleanup_replaced_thumbnail( $meta_id, $post_id, $meta_key, $meta_value, $previous_value ) {
+    public static function remember_previous_thumbnail( $check, $post_id, $meta_key, $meta_value, $prev_value ) {
+        if ( '_thumbnail_id' === $meta_key && 'serenadia_news' === get_post_type( $post_id ) ) {
+            self::$pending_thumbnail_updates[ (int) $post_id ] = (int) get_post_meta( $post_id, '_thumbnail_id', true );
+        }
+        return $check;
+    }
+
+    public static function cleanup_replaced_thumbnail( $meta_id, $post_id, $meta_key, $meta_value ) {
         if ( '_thumbnail_id' !== $meta_key || 'serenadia_news' !== get_post_type( $post_id ) ) return;
-        $old_id = (int) $previous_value;
+        $old_id = isset( self::$pending_thumbnail_updates[ (int) $post_id ] ) ? self::$pending_thumbnail_updates[ (int) $post_id ] : 0;
+        unset( self::$pending_thumbnail_updates[ (int) $post_id ] );
         if ( $old_id && $old_id !== (int) $meta_value ) {
             self::cleanup_attachment_if_unused( $old_id, (int) $post_id );
         }
