@@ -7,6 +7,7 @@ on:
       - fix/serenadia-rest-editorial-permissions
       - main
       - feat/member-accounts-community-moderation
+      - feat/serenadia-in-app-editorial-management
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"

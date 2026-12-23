@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.9
+ * Version: 0.2.0
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -516,3 +516,147 @@ Serenadia_Core::init();
 
 // Member authentication, likes, comments, reports and persistent notifications.
 require_once __DIR__ . '/serenadia-community.php';
+
+
+/**
+ * Front-end editorial management API. WordPress remains the canonical store
+ * for every news item and its publication/trash lifecycle.
+ */
+final class Serenadia_Editorial_Manager {
+    public static function init() {
+        add_action( 'rest_api_init', array( __CLASS__, 'routes' ), 30 );
+    }
+
+    private static function allowed() {
+        return is_user_logged_in() && ( current_user_can( 'manage_options' ) || current_user_can( 'serenadia_access_editorial' ) );
+    }
+
+    private static function error( $code, $message, $status = 400 ) {
+        return new WP_Error( $code, $message, array( 'status' => $status ) );
+    }
+
+    public static function routes() {
+        register_rest_route( 'serenadia/v1', '/editorial/news', array(
+            'methods' => 'GET',
+            'callback' => array( __CLASS__, 'list_news' ),
+            'permission_callback' => array( __CLASS__, 'allowed' ),
+            'args' => array( 'status' => array( 'default' => 'any', 'sanitize_callback' => 'sanitize_key' ) ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/editorial/news/(?P<id>\\d+)/status', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'change_status' ),
+            'permission_callback' => array( __CLASS__, 'can_edit_item' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/editorial/news/(?P<id>\\d+)/trash', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'trash_item' ),
+            'permission_callback' => array( __CLASS__, 'can_delete_item' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/editorial/news/(?P<id>\\d+)/restore', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'restore_item' ),
+            'permission_callback' => array( __CLASS__, 'can_delete_item' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/editorial/news/(?P<id>\\d+)/force-delete', array(
+            'methods' => 'DELETE', 'callback' => array( __CLASS__, 'force_delete_item' ),
+            'permission_callback' => array( __CLASS__, 'can_delete_item' ),
+        ) );
+    }
+
+    private static function item( $request ) {
+        $post = get_post( absint( $request['id'] ) );
+        if ( ! $post || 'serenadia_news' !== $post->post_type ) return self::error( 'serenadia_news_not_found', 'News item not found.', 404 );
+        return $post;
+    }
+
+    public static function can_edit_item( $request ) {
+        if ( ! self::allowed() ) return false;
+        $post = self::item( $request );
+        return ! is_wp_error( $post ) && current_user_can( 'edit_post', $post->ID );
+    }
+
+    public static function can_delete_item( $request ) {
+        if ( ! self::allowed() ) return false;
+        $post = self::item( $request );
+        return ! is_wp_error( $post ) && current_user_can( 'delete_post', $post->ID );
+    }
+
+    public static function list_news( $request ) {
+        $status = sanitize_key( (string) $request->get_param( 'status' ) );
+        $allowed_statuses = array( 'any', 'publish', 'draft', 'pending', 'private', 'trash' );
+        if ( ! in_array( $status, $allowed_statuses, true ) ) return self::error( 'serenadia_status_invalid', 'Unsupported publication status.' );
+        $query_status = 'any' === $status ? array( 'publish', 'draft', 'pending', 'private', 'future' ) : $status;
+        $items = get_posts( array(
+            'post_type' => 'serenadia_news', 'post_status' => $query_status,
+            'numberposts' => 200, 'orderby' => 'modified', 'order' => 'DESC',
+            'suppress_filters' => false,
+        ) );
+        return rest_ensure_response( array_map( array( __CLASS__, 'serialize_item' ), $items ) );
+    }
+
+    private static function serialize_item( $post ) {
+        $terms = wp_get_object_terms( $post->ID, 'serenadia_news_category', array( 'fields' => 'names' ) );
+        $image = get_the_post_thumbnail_url( $post->ID, 'full' );
+        return array(
+            'id' => (int) $post->ID, 'status' => $post->post_status,
+            'title' => get_the_title( $post ), 'title_fa' => (string) get_post_meta( $post->ID, 'title_fa', true ),
+            'content' => (string) $post->post_content, 'content_fa' => (string) get_post_meta( $post->ID, 'content_fa', true ),
+            'source' => (string) get_post_meta( $post->ID, 'content_source', true ),
+            'source_account_url' => (string) get_post_meta( $post->ID, 'source_account_url', true ),
+            'video_url' => (string) get_post_meta( $post->ID, 'video_url', true ),
+            'verification_status' => (string) get_post_meta( $post->ID, 'verification_status', true ),
+            'category' => ! is_wp_error( $terms ) && ! empty( $terms ) ? $terms[0] : '',
+            'image' => $image ? $image : '',
+            'date' => get_post_time( 'c', true, $post ), 'modified' => get_post_modified_time( 'c', true, $post ),
+        );
+    }
+
+    public static function change_status( $request ) {
+        $post = self::item( $request );
+        if ( is_wp_error( $post ) ) return $post;
+        $status = sanitize_key( (string) $request->get_param( 'status' ) );
+        if ( ! in_array( $status, array( 'publish', 'draft', 'pending', 'private' ), true ) ) return self::error( 'serenadia_status_invalid', 'Unsupported publication status.' );
+        if ( 'publish' === $status ) {
+            $title_fa = get_post_meta( $post->ID, 'title_fa', true );
+            $content_fa = get_post_meta( $post->ID, 'content_fa', true );
+            $source = get_post_meta( $post->ID, 'content_source', true );
+            if ( '' === trim( $title_fa ) || '' === trim( $content_fa ) || '' === trim( $source ) || '' === trim( $post->post_title ) || '' === trim( $post->post_content ) ) {
+                return self::error( 'serenadia_bilingual_fields_required', 'Complete both language titles and texts, plus the source, before publishing.' );
+            }
+        }
+        $updated = wp_update_post( array( 'ID' => $post->ID, 'post_status' => $status ), true );
+        if ( is_wp_error( $updated ) ) return $updated;
+        return rest_ensure_response( self::serialize_item( get_post( $updated ) ) );
+    }
+
+    public static function trash_item( $request ) {
+        $post = self::item( $request );
+        if ( is_wp_error( $post ) ) return $post;
+        if ( 'trash' === $post->post_status ) return rest_ensure_response( array( 'trashed' => true, 'id' => (int) $post->ID ) );
+        update_post_meta( $post->ID, '_serenadia_status_before_trash', $post->post_status );
+        $trashed = wp_trash_post( $post->ID );
+        if ( ! $trashed ) return self::error( 'serenadia_trash_failed', 'The news item could not be moved to trash.', 500 );
+        return rest_ensure_response( array( 'trashed' => true, 'id' => (int) $post->ID, 'status' => 'trash' ) );
+    }
+
+    public static function restore_item( $request ) {
+        $post = self::item( $request );
+        if ( is_wp_error( $post ) ) return $post;
+        if ( 'trash' !== $post->post_status ) return self::error( 'serenadia_not_trashed', 'This news item is not in the trash.', 409 );
+        $restored = wp_untrash_post( $post->ID );
+        if ( ! $restored ) return self::error( 'serenadia_restore_failed', 'The news item could not be restored.', 500 );
+        $previous = sanitize_key( (string) get_post_meta( $post->ID, '_serenadia_status_before_trash', true ) );
+        delete_post_meta( $post->ID, '_serenadia_status_before_trash' );
+        if ( ! in_array( $previous, array( 'publish', 'draft', 'pending', 'private' ), true ) ) $previous = 'draft';
+        $updated = wp_update_post( array( 'ID' => $post->ID, 'post_status' => $previous ), true );
+        if ( is_wp_error( $updated ) ) return $updated;
+        return rest_ensure_response( self::serialize_item( get_post( $updated ) ) );
+    }
+
+    public static function force_delete_item( $request ) {
+        $post = self::item( $request );
+        if ( is_wp_error( $post ) ) return $post;
+        if ( 'trash' !== $post->post_status ) return self::error( 'serenadia_force_delete_requires_trash', 'Move the news item to trash before permanently deleting it.', 409 );
+        $deleted = wp_delete_post( $post->ID, true );
+        if ( ! $deleted ) return self::error( 'serenadia_force_delete_failed', 'The news item could not be permanently deleted.', 500 );
+        return rest_ensure_response( array( 'deleted' => true, 'id' => (int) $request['id'] ) );
+    }
+}
+Serenadia_Editorial_Manager::init();
