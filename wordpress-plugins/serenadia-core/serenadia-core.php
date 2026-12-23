@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.10
+ * Version: 0.2.11
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -773,6 +773,10 @@ final class Serenadia_Editorial_Manager {
             'methods' => 'DELETE', 'callback' => array( __CLASS__, 'force_delete_item' ),
             'permission_callback' => array( __CLASS__, 'can_delete_item' ),
         ) );
+        register_rest_route( 'serenadia/v1', '/editorial/news/(?P<id>\\d+)/featured-image', array(
+            'methods' => 'DELETE', 'callback' => array( __CLASS__, 'clear_featured_image' ),
+            'permission_callback' => array( __CLASS__, 'can_edit_item' ),
+        ) );
     }
 
     /**
@@ -798,7 +802,7 @@ final class Serenadia_Editorial_Manager {
         ) );
         if ( $thumbnail ) $reasons[] = 'Used as a featured image';
         $post_meta_attachment_reference = $wpdb->get_var( $wpdb->prepare(
-            "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id <> %d AND meta_value = %s LIMIT 1",
+            "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id <> %d AND meta_key <> '_thumbnail_id' AND meta_value = %s LIMIT 1",
             (int) $attachment_id,
             (string) $attachment_id
         ) );
@@ -911,8 +915,8 @@ final class Serenadia_Editorial_Manager {
             return new WP_Error( 'serenadia_media_in_use', 'This image is still referenced and cannot be deleted safely.', array( 'status' => 409, 'usage' => $reasons ) );
         }
         $deleted = wp_delete_attachment( $attachment_id, true );
-        if ( ! $deleted ) return self::error( 'serenadia_media_delete_failed', 'The image could not be deleted.', 500 );
-        return rest_ensure_response( array( 'deleted' => true, 'id' => $attachment_id ) );
+        if ( ! $deleted || get_post( $attachment_id ) ) return self::error( 'serenadia_media_delete_failed', 'The image could not be deleted from the WordPress Media Library.', 500 );
+        return rest_ensure_response( array( 'deleted' => true, 'id' => $attachment_id, 'attachment_removed' => true ) );
     }
 
     private static function item( $request ) {
@@ -1003,6 +1007,38 @@ final class Serenadia_Editorial_Manager {
         $updated = wp_update_post( array( 'ID' => $post->ID, 'post_status' => $previous ), true );
         if ( is_wp_error( $updated ) ) return $updated;
         return rest_ensure_response( self::serialize_item( get_post( $updated ) ) );
+    }
+
+
+    /**
+     * Explicitly detach a news item's featured image and clean up its file
+     * only when no other WordPress content still references the attachment.
+     */
+    public static function clear_featured_image( $request ) {
+        $post = self::item( $request );
+        if ( is_wp_error( $post ) ) return $post;
+
+        $attachment_id = (int) get_post_thumbnail_id( $post->ID );
+        if ( ! $attachment_id ) {
+            return rest_ensure_response( array( 'id' => (int) $post->ID, 'featured_media' => 0, 'removed' => true ) );
+        }
+
+        $removed = delete_post_thumbnail( $post->ID );
+        if ( ! $removed || (int) get_post_thumbnail_id( $post->ID ) !== 0 ) {
+            return self::error( 'serenadia_featured_image_clear_failed', 'The featured image could not be detached from this news item.', 500 );
+        }
+
+        // delete_post_thumbnail() triggers the normal metadata cleanup hook;
+        // repeat the guarded check here so this endpoint is self-contained.
+        self::cleanup_attachment_if_unused( $attachment_id, (int) $post->ID );
+
+        return rest_ensure_response( array(
+            'id' => (int) $post->ID,
+            'featured_media' => 0,
+            'removed' => true,
+            'attachment_id' => $attachment_id,
+            'attachment_deleted' => ! get_post( $attachment_id ),
+        ) );
     }
 
     public static function force_delete_item( $request ) {
