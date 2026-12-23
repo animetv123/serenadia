@@ -22,6 +22,7 @@ on:
       - fix/serenadia-media-library-sync
       - fix/featured-image-removal-and-editor-preview
       - fix/youtube-url-as-plain-link
+      - fix/youtube-link-separate-from-poster
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
