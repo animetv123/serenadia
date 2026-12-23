@@ -778,21 +778,23 @@ final class Serenadia_Editorial_Manager {
      * Conservatively detect references to an image anywhere in WordPress.
      * False positives keep a file safe; they never cause a used image to be deleted.
      */
-    private static function media_usage_reasons( $attachment_id, $ignored_parent = 0 ) {
+    private static function media_usage_reasons( $attachment_id ) {
         global $wpdb;
         $attachment = get_post( absint( $attachment_id ) );
         if ( ! $attachment || 'attachment' !== $attachment->post_type ) return array( 'Attachment not found' );
         $reasons = array();
-        if ( $attachment->post_parent && (int) $attachment->post_parent !== (int) $ignored_parent && get_post( $attachment->post_parent ) ) {
-            $parent = get_post( $attachment->post_parent );
-            $reasons[] = 'Attached to: ' . get_the_title( $parent );
-        }
         $thumbnail = $wpdb->get_var( $wpdb->prepare(
             "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %s AND post_id <> %d LIMIT 1",
             (string) $attachment_id,
             (int) $attachment_id
         ) );
         if ( $thumbnail ) $reasons[] = 'Used as a featured image';
+        $post_meta_attachment_reference = $wpdb->get_var( $wpdb->prepare(
+            "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id <> %d AND meta_value = %s LIMIT 1",
+            (int) $attachment_id,
+            (string) $attachment_id
+        ) );
+        if ( $post_meta_attachment_reference ) $reasons[] = 'Referenced by a custom field';
         $user_attachment_reference = $wpdb->get_var( $wpdb->prepare(
             "SELECT umeta_id FROM {$wpdb->usermeta} WHERE meta_value = %s LIMIT 1",
             (string) $attachment_id
@@ -1059,8 +1061,8 @@ final class Serenadia_Editorial_Manager {
         }
 
         // Reuse the same conservative reference scan as the in-site manager.
-        // Ignore only the news post whose featured image is being detached.
-        if ( ! empty( self::media_usage_reasons( $attachment_id, $source_post_id ) ) ) {
+        // The source post's thumbnail metadata has already been removed at this point.
+        if ( ! empty( self::media_usage_reasons( $attachment_id ) ) ) {
             return;
         }
 
