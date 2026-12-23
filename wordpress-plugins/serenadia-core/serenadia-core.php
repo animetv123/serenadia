@@ -778,12 +778,12 @@ final class Serenadia_Editorial_Manager {
      * Conservatively detect references to an image anywhere in WordPress.
      * False positives keep a file safe; they never cause a used image to be deleted.
      */
-    private static function media_usage_reasons( $attachment_id ) {
+    private static function media_usage_reasons( $attachment_id, $ignored_parent = 0 ) {
         global $wpdb;
         $attachment = get_post( absint( $attachment_id ) );
         if ( ! $attachment || 'attachment' !== $attachment->post_type ) return array( 'Attachment not found' );
         $reasons = array();
-        if ( $attachment->post_parent && get_post( $attachment->post_parent ) ) {
+        if ( $attachment->post_parent && (int) $attachment->post_parent !== (int) $ignored_parent && get_post( $attachment->post_parent ) ) {
             $parent = get_post( $attachment->post_parent );
             $reasons[] = 'Attached to: ' . get_the_title( $parent );
         }
@@ -793,6 +793,11 @@ final class Serenadia_Editorial_Manager {
             (int) $attachment_id
         ) );
         if ( $thumbnail ) $reasons[] = 'Used as a featured image';
+        $user_attachment_reference = $wpdb->get_var( $wpdb->prepare(
+            "SELECT umeta_id FROM {$wpdb->usermeta} WHERE meta_value = %s LIMIT 1",
+            (string) $attachment_id
+        ) );
+        if ( $user_attachment_reference ) $reasons[] = 'Referenced by a user profile';
 
         $url = wp_get_attachment_url( $attachment_id );
         $file = get_attached_file( $attachment_id );
@@ -1047,73 +1052,20 @@ final class Serenadia_Editorial_Manager {
      * retaining a file whenever another reference is found.
      */
     private static function cleanup_attachment_if_unused( $attachment_id, $source_post_id = 0 ) {
-        global $wpdb;
-
         $attachment_id = absint( $attachment_id );
         $attachment = get_post( $attachment_id );
         if ( ! $attachment || 'attachment' !== $attachment->post_type || 0 !== strpos( (string) $attachment->post_mime_type, 'image/' ) ) {
             return;
         }
 
-        // Do not remove an attachment that is still parented to other content.
-        if ( $attachment->post_parent && (int) $attachment->post_parent !== (int) $source_post_id && get_post( $attachment->post_parent ) ) {
+        // Reuse the same conservative reference scan as the in-site manager.
+        // Ignore only the news post whose featured image is being detached.
+        if ( ! empty( self::media_usage_reasons( $attachment_id, $source_post_id ) ) ) {
             return;
         }
 
-        // Featured image references, including trashed posts, are authoritative.
-        $thumbnail_reference = $wpdb->get_var(
-            $wpdb->prepare(
-                "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %s AND post_id <> %d LIMIT 1",
-                (string) $attachment_id,
-                $attachment_id
-            )
-        );
-        if ( $thumbnail_reference ) return;
-
-        $attached_file = get_attached_file( $attachment_id );
-        $basename = $attached_file ? wp_basename( $attached_file ) : '';
-        if ( '' === $basename ) return;
-        $like = '%' . $wpdb->esc_like( $basename ) . '%';
-
-        // A filename in content/meta/options may indicate an inline or custom-field use.
-        $content_reference = $wpdb->get_var(
-            $wpdb->prepare(
-                "SELECT ID FROM {$wpdb->posts} WHERE ID <> %d AND post_content LIKE %s LIMIT 1",
-                $attachment_id,
-                $like
-            )
-        );
-        if ( $content_reference ) return;
-
-        $meta_reference = $wpdb->get_var(
-            $wpdb->prepare(
-                "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id <> %d AND meta_value LIKE %s LIMIT 1",
-                $attachment_id,
-                $like
-            )
-        );
-        if ( $meta_reference ) return;
-
-        $option_reference = $wpdb->get_var(
-            $wpdb->prepare(
-                "SELECT option_id FROM {$wpdb->options} WHERE option_value LIKE %s LIMIT 1",
-                $like
-            )
-        );
-        if ( $option_reference ) return;
-
-        $user_reference = $wpdb->get_var(
-            $wpdb->prepare(
-                "SELECT umeta_id FROM {$wpdb->usermeta} WHERE meta_value = %s LIMIT 1",
-                (string) $attachment_id
-            )
-        );
-        if ( $user_reference ) return;
-
-        // wp_delete_attachment(true) removes the attachment record and all
-        // generated image sizes from disk, not just the Media Library entry.
+        // WordPress removes the attachment record and all generated image sizes.
         wp_delete_attachment( $attachment_id, true );
     }
-
 }
 Serenadia_Editorial_Manager::init();
