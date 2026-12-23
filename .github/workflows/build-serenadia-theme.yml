@@ -10,6 +10,7 @@ on:
       - main
       - feat/member-accounts-community-moderation
       - feat/delete-post-and-guest-auth-prompts
+      - fix/editor-layout-and-wordpress-sync
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
