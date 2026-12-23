@@ -66,6 +66,7 @@ final class Serenadia_Community {
             'methods' => 'GET', 'callback' => array( __CLASS__, 'me' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
         ) );
         register_rest_route( 'serenadia/v1', '/likes/(?P<post_id>\d+)', array(
+            array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'like_status' ), 'permission_callback' => '__return_true' ),
             array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'like' ), 'permission_callback' => array( __CLASS__, 'logged_in' ) ),
             array( 'methods' => 'DELETE', 'callback' => array( __CLASS__, 'unlike' ), 'permission_callback' => array( __CLASS__, 'logged_in' ) ),
         ) );
@@ -206,6 +207,16 @@ final class Serenadia_Community {
         $post = get_post( absint( $post_id ) );
         return $post && 'serenadia_news' === $post->post_type && 'publish' === $post->post_status;
     }
+    public static function like_status( $request ) {
+        global $wpdb;
+        $post_id = absint( $request['post_id'] );
+        if ( ! self::valid_news( $post_id ) ) return self::error( 'serenadia_post_not_found', 'News item not found.', 404 );
+        $table = $wpdb->prefix . 'serenadia_likes';
+        $count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE post_id=%d", $post_id ) );
+        $liked = is_user_logged_in() && (bool) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE post_id=%d AND user_id=%d", $post_id, get_current_user_id() ) );
+        return rest_ensure_response( array( 'count' => $count, 'liked' => $liked ) );
+    }
+
     public static function like( $request ) {
         global $wpdb;
         $post_id = absint( $request['post_id'] );
@@ -303,7 +314,7 @@ final class Serenadia_Community {
         $post_id = absint( $request->get_param( 'post_id' ) );
         if ( ! self::valid_news( $post_id ) ) return self::error( 'serenadia_comment_post_not_found', 'News item not found.', 404 );
         $content = trim( wp_kses( (string) $request->get_param( 'content' ), array() ) );
-        if ( self::text_length( $content ) < 2 || mb_strlen( $content ) > 1000 ) return self::error( 'serenadia_comment_invalid', 'Comment must be between 2 and 1,000 characters.' );
+        if ( self::text_length( $content ) < 2 || self::text_length( $content ) > 1000 ) return self::error( 'serenadia_comment_invalid', 'Comment must be between 2 and 1,000 characters.' );
         $user = wp_get_current_user();
         $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
         $rate = 'serenadia_member_comment_' . hash( 'sha256', get_current_user_id() . '|' . $post_id . '|' . $ip );
