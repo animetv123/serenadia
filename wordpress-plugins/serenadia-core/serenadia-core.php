@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.9
+ * Version: 0.2.10
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -709,6 +709,7 @@ final class Serenadia_Editorial_Manager {
      */
     private static $pending_media_by_post = array();
     private static $pending_thumbnail_updates = array();
+    private static $pending_rest_thumbnail_by_post = array();
 
     public static function init() {
         add_action( 'rest_api_init', array( __CLASS__, 'routes' ), 30 );
@@ -717,6 +718,9 @@ final class Serenadia_Editorial_Manager {
         // checking that it is not referenced anywhere else on this site.
         add_action( 'deleted_post_meta', array( __CLASS__, 'cleanup_removed_thumbnail' ), 10, 4 );
         add_filter( 'update_post_metadata', array( __CLASS__, 'remember_previous_thumbnail' ), 10, 5 );
+        // Run cleanup after the REST controller has fully applied featured_media.
+        add_filter( 'rest_pre_insert_' . Serenadia_Core::POST_TYPE, array( __CLASS__, 'remember_rest_thumbnail' ), 10, 2 );
+        add_action( 'rest_after_insert_' . Serenadia_Core::POST_TYPE, array( __CLASS__, 'cleanup_rest_thumbnail' ), 10, 3 );
         // WordPress's updated_post_meta action supplies four arguments; capture
         // the previous thumbnail value in the pre-update filter instead.
         add_action( 'updated_post_meta', array( __CLASS__, 'cleanup_replaced_thumbnail' ), 10, 4 );
@@ -790,7 +794,7 @@ final class Serenadia_Editorial_Manager {
         $thumbnail = $wpdb->get_var( $wpdb->prepare(
             "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %s AND post_id <> %d LIMIT 1",
             (string) $attachment_id,
-            (int) $attachment_id
+            (int) ( $ignored_parent ? $ignored_parent : $attachment_id )
         ) );
         if ( $thumbnail ) $reasons[] = 'Used as a featured image';
         $post_meta_attachment_reference = $wpdb->get_var( $wpdb->prepare(
@@ -1065,6 +1069,32 @@ final class Serenadia_Editorial_Manager {
      * site options and user metadata. This deliberately errs on the side of
      * retaining a file whenever another reference is found.
      */
+    /**
+     * Capture the old featured image before the WordPress REST controller updates a news item.
+     */
+    public static function remember_rest_thumbnail( $prepared_post, $request ) {
+        $post_id = absint( $request['id'] );
+        $post = get_post( $post_id );
+        if ( $post && Serenadia_Core::POST_TYPE === $post->post_type ) {
+            self::$pending_rest_thumbnail_by_post[ $post_id ] = (int) get_post_thumbnail_id( $post_id );
+        }
+        return $prepared_post;
+    }
+
+    /**
+     * Clean up the old image after REST has completed all post and featured-media updates.
+     */
+    public static function cleanup_rest_thumbnail( $post, $request, $creating ) {
+        if ( $creating || ! ( $post instanceof WP_Post ) || Serenadia_Core::POST_TYPE !== $post->post_type ) return;
+        $post_id = (int) $post->ID;
+        $old_id = isset( self::$pending_rest_thumbnail_by_post[ $post_id ] ) ? (int) self::$pending_rest_thumbnail_by_post[ $post_id ] : 0;
+        unset( self::$pending_rest_thumbnail_by_post[ $post_id ] );
+        $new_id = (int) get_post_thumbnail_id( $post_id );
+        if ( $old_id && $old_id !== $new_id ) {
+            self::cleanup_attachment_if_unused( $old_id, $post_id );
+        }
+    }
+
     private static function cleanup_attachment_if_unused( $attachment_id, $source_post_id = 0 ) {
         $attachment_id = absint( $attachment_id );
         $attachment = get_post( $attachment_id );
