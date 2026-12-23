@@ -1,0 +1,282 @@
+<?php
+/**
+ * Serenadia member accounts and community features.
+ * Email OTP, persistent WordPress sessions, member-only reactions/reports,
+ * immediate comments, and durable moderation notifications.
+ */
+defined( 'ABSPATH' ) || exit;
+
+final class Serenadia_Community {
+    const VERSION = '1.0.0';
+    const NOTICE_TYPE = 'serenadia_member_notice';
+    const REPORT_TYPE = 'serenadia_report';
+
+    public static function init() {
+        add_action( 'init', array( __CLASS__, 'register_private_types' ) );
+        add_action( 'init', array( __CLASS__, 'install_likes_table' ), 20 );
+        add_action( 'rest_api_init', array( __CLASS__, 'routes' ), 20 );
+        add_filter( 'rest_pre_dispatch', array( __CLASS__, 'intercept_comments' ), 20, 3 );
+    }
+
+    public static function register_private_types() {
+        register_post_type( self::NOTICE_TYPE, array(
+            'label' => 'Member notifications', 'public' => false, 'show_ui' => false,
+            'show_in_rest' => false, 'supports' => array( 'title', 'editor', 'author' ),
+        ) );
+        register_post_type( self::REPORT_TYPE, array(
+            'label' => 'Community reports', 'public' => false, 'show_ui' => false,
+            'show_in_rest' => false, 'supports' => array( 'title', 'editor', 'author' ),
+        ) );
+    }
+
+    public static function install_likes_table() {
+        global $wpdb;
+        $version = get_option( 'serenadia_community_db_version' );
+        if ( self::VERSION === $version ) return;
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $table = $wpdb->prefix . 'serenadia_likes';
+        $charset = $wpdb->get_charset_collate();
+        dbDelta( "CREATE TABLE {$table} (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            user_id bigint(20) unsigned NOT NULL,
+            post_id bigint(20) unsigned NOT NULL,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY user_post (user_id,post_id),
+            KEY post_id (post_id)
+        ) {$charset};" );
+        update_option( 'serenadia_community_db_version', self::VERSION );
+    }
+
+    public static function routes() {
+        register_rest_route( 'serenadia/v1', '/auth/request-code', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'request_code' ), 'permission_callback' => '__return_true',
+        ) );
+        register_rest_route( 'serenadia/v1', '/auth/verify-code', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'verify_code' ), 'permission_callback' => '__return_true',
+        ) );
+        register_rest_route( 'serenadia/v1', '/auth/complete-profile', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'complete_profile' ), 'permission_callback' => '__return_true',
+        ) );
+        register_rest_route( 'serenadia/v1', '/auth/logout', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'logout' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/me', array(
+            'methods' => 'GET', 'callback' => array( __CLASS__, 'me' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/likes/(?P<post_id>\d+)', array(
+            array( 'methods' => 'POST', 'callback' => array( __CLASS__, 'like' ), 'permission_callback' => array( __CLASS__, 'logged_in' ) ),
+            array( 'methods' => 'DELETE', 'callback' => array( __CLASS__, 'unlike' ), 'permission_callback' => array( __CLASS__, 'logged_in' ) ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/reports', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'create_report' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/notifications', array(
+            'methods' => 'GET', 'callback' => array( __CLASS__, 'notifications' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/notifications/(?P<id>\d+)/read', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'read_notification' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/moderation/comments/(?P<id>\d+)/delete', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'delete_comment' ), 'permission_callback' => array( __CLASS__, 'moderator' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/moderation/reports/(?P<id>\d+)/decision', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'decide_report' ), 'permission_callback' => array( __CLASS__, 'moderator' ),
+        ) );
+    }
+
+    public static function logged_in() { return is_user_logged_in(); }
+    public static function moderator() {
+        return is_user_logged_in() && ( current_user_can( 'manage_options' ) || current_user_can( 'serenadia_access_editorial' ) );
+    }
+    private static function error( $code, $message, $status = 400 ) {
+        return new WP_Error( $code, $message, array( 'status' => $status ) );
+    }
+    private static function email( $request ) {
+        return strtolower( sanitize_email( (string) $request->get_param( 'email' ) ) );
+    }
+
+    public static function request_code( $request ) {
+        $email = self::email( $request );
+        if ( ! is_email( $email ) ) return self::error( 'serenadia_email_invalid', 'Please enter a valid email address.' );
+        $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
+        $rate = 'serenadia_otp_rate_' . hash( 'sha256', $email . '|' . $ip );
+        if ( get_transient( $rate ) ) return self::error( 'serenadia_otp_rate_limited', 'Please wait before requesting another code.', 429 );
+        $user = get_user_by( 'email', $email );
+        if ( ! $user && email_exists( $email ) ) return self::error( 'serenadia_email_unavailable', 'This email cannot be used.' );
+        $code = (string) random_int( 100000, 999999 );
+        set_transient( 'serenadia_otp_' . hash( 'sha256', $email ), wp_hash_password( $code ), 10 * MINUTE_IN_SECONDS );
+        set_transient( $rate, 1, MINUTE_IN_SECONDS );
+        $subject = 'Your Serenadia verification code';
+        $message = "Your Serenadia verification code is: {$code}\n\nIt expires in 10 minutes. If you did not request this code, you can ignore this email.";
+        if ( ! wp_mail( $email, $subject, $message ) ) {
+            delete_transient( 'serenadia_otp_' . hash( 'sha256', $email ) );
+            return self::error( 'serenadia_email_delivery_failed', 'The verification email could not be sent. Please try again later.', 503 );
+        }
+        return rest_ensure_response( array( 'sent' => true, 'expires_in' => 600 ) );
+    }
+
+    public static function verify_code( $request ) {
+        $email = self::email( $request );
+        $code = preg_replace( '/\D/', '', (string) $request->get_param( 'code' ) );
+        $key = 'serenadia_otp_' . hash( 'sha256', $email );
+        $hash = get_transient( $key );
+        if ( ! is_email( $email ) || ! $hash || 6 !== strlen( $code ) || ! wp_check_password( $code, $hash ) ) {
+            return self::error( 'serenadia_otp_invalid', 'The code is incorrect or has expired.', 401 );
+        }
+        delete_transient( $key );
+        $user = get_user_by( 'email', $email );
+        if ( $user ) {
+            wp_set_current_user( $user->ID );
+            wp_set_auth_cookie( $user->ID, true, is_ssl() );
+            return rest_ensure_response( array(
+                'authenticated' => true,
+                'nonce' => wp_create_nonce( 'wp_rest' ),
+                'user' => self::user_payload( $user ),
+            ) );
+        }
+        $ticket = wp_generate_password( 48, false, false );
+        set_transient( 'serenadia_signup_' . hash( 'sha256', $ticket ), $email, 15 * MINUTE_IN_SECONDS );
+        return rest_ensure_response( array( 'authenticated' => false, 'profile_ticket' => $ticket, 'next' => 'complete-profile' ) );
+    }
+
+    public static function complete_profile( $request ) {
+        $ticket = sanitize_text_field( (string) $request->get_param( 'profile_ticket' ) );
+        $key = 'serenadia_signup_' . hash( 'sha256', $ticket );
+        $email = get_transient( $key );
+        if ( ! $email || ! is_email( $email ) ) return self::error( 'serenadia_signup_expired', 'Please verify your email again.', 401 );
+        $username = sanitize_user( (string) $request->get_param( 'username' ), true );
+        $display = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
+        $avatar_id = absint( $request->get_param( 'avatar_id' ) );
+        if ( ! preg_match( '/^[a-zA-Z0-9_]{3,20}$/', $username ) || username_exists( $username ) ) return self::error( 'serenadia_username_invalid', 'Choose an available username using 3–20 letters, numbers or underscores.' );
+        if ( mb_strlen( $display ) < 2 || mb_strlen( $display ) > 60 ) return self::error( 'serenadia_display_name_invalid', 'Display name must be between 2 and 60 characters.' );
+        if ( $avatar_id && ( 'attachment' !== get_post_type( $avatar_id ) || ! wp_attachment_is_image( $avatar_id ) ) ) return self::error( 'serenadia_avatar_invalid', 'Choose a valid profile image.' );
+        $user_id = wp_insert_user( array(
+            'user_login' => $username, 'user_email' => $email, 'display_name' => $display,
+            'user_pass' => wp_generate_password( 64, true, true ), 'role' => 'subscriber',
+        ) );
+        if ( is_wp_error( $user_id ) ) return $user_id;
+        update_user_meta( $user_id, 'serenadia_email_verified', 1 );
+        if ( $avatar_id ) update_user_meta( $user_id, 'serenadia_avatar_id', $avatar_id );
+        delete_transient( $key );
+        wp_set_current_user( $user_id );
+        wp_set_auth_cookie( $user_id, true, is_ssl() );
+        return rest_ensure_response( array( 'created' => true, 'nonce' => wp_create_nonce( 'wp_rest' ), 'user' => self::user_payload( get_user_by( 'id', $user_id ) ) ) );
+    }
+
+    private static function user_payload( $user ) {
+        return array(
+            'id' => (int) $user->ID, 'email' => $user->user_email,
+            'username' => $user->user_login, 'display_name' => $user->display_name,
+            'avatar' => (int) get_user_meta( $user->ID, 'serenadia_avatar_id', true ) ?: null,
+        );
+    }
+    public static function me() { return rest_ensure_response( array( 'user' => self::user_payload( wp_get_current_user() ), 'nonce' => wp_create_nonce( 'wp_rest' ) ) ); }
+    public static function logout() {
+        wp_logout();
+        return rest_ensure_response( array( 'logged_out' => true ) );
+    }
+
+    private static function valid_news( $post_id ) {
+        $post = get_post( absint( $post_id ) );
+        return $post && 'serenadia_news' === $post->post_type && 'publish' === $post->post_status;
+    }
+    public static function like( $request ) {
+        global $wpdb;
+        $post_id = absint( $request['post_id'] );
+        if ( ! self::valid_news( $post_id ) ) return self::error( 'serenadia_post_not_found', 'News item not found.', 404 );
+        $table = $wpdb->prefix . 'serenadia_likes';
+        $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$table} (user_id,post_id,created_at) VALUES (%d,%d,%s)", get_current_user_id(), $post_id, current_time( 'mysql', true ) ) );
+        return rest_ensure_response( array( 'liked' => true, 'count' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE post_id=%d", $post_id ) ) ) );
+    }
+    public static function unlike( $request ) {
+        global $wpdb;
+        $post_id = absint( $request['post_id'] );
+        $table = $wpdb->prefix . 'serenadia_likes';
+        $wpdb->delete( $table, array( 'user_id' => get_current_user_id(), 'post_id' => $post_id ), array( '%d', '%d' ) );
+        return rest_ensure_response( array( 'liked' => false, 'count' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE post_id=%d", $post_id ) ) ) );
+    }
+
+    public static function create_report( $request ) {
+        $kind = sanitize_key( (string) $request->get_param( 'kind' ) );
+        $target = absint( $request->get_param( 'target_id' ) );
+        $reason = sanitize_textarea_field( (string) $request->get_param( 'reason' ) );
+        if ( ! in_array( $kind, array( 'post', 'comment' ), true ) || ! $target || '' === $reason || mb_strlen( $reason ) > 400 ) return self::error( 'serenadia_report_invalid', 'Choose a target and provide a reason (maximum 400 characters).' );
+        if ( 'post' === $kind && ! self::valid_news( $target ) ) return self::error( 'serenadia_report_target_missing', 'News item not found.', 404 );
+        if ( 'comment' === $kind && ! get_comment( $target ) ) return self::error( 'serenadia_report_target_missing', 'Comment not found.', 404 );
+        $id = wp_insert_post( array( 'post_type' => self::REPORT_TYPE, 'post_status' => 'private', 'post_title' => ucfirst( $kind ) . ' report #' . $target, 'post_content' => $reason, 'post_author' => get_current_user_id() ), true );
+        if ( is_wp_error( $id ) ) return $id;
+        update_post_meta( $id, 'target_kind', $kind );
+        update_post_meta( $id, 'target_id', $target );
+        update_post_meta( $id, 'report_status', 'open' );
+        return new WP_REST_Response( array( 'id' => (int) $id, 'status' => 'open' ), 201 );
+    }
+
+    private static function notify( $user_id, $title, $message, $context = array() ) {
+        if ( ! $user_id ) return;
+        $id = wp_insert_post( array( 'post_type' => self::NOTICE_TYPE, 'post_status' => 'publish', 'post_title' => sanitize_text_field( $title ), 'post_content' => sanitize_textarea_field( $message ), 'post_author' => absint( $user_id ) ) );
+        if ( $id && ! is_wp_error( $id ) ) {
+            update_post_meta( $id, 'recipient_id', absint( $user_id ) );
+            update_post_meta( $id, 'is_read', 0 );
+            foreach ( $context as $key => $value ) update_post_meta( $id, sanitize_key( $key ), sanitize_text_field( (string) $value ) );
+        }
+    }
+    public static function notifications() {
+        $items = get_posts( array( 'post_type' => self::NOTICE_TYPE, 'post_status' => 'publish', 'numberposts' => 100, 'meta_key' => 'recipient_id', 'meta_value' => get_current_user_id(), 'orderby' => 'date', 'order' => 'DESC' ) );
+        return rest_ensure_response( array_map( function( $item ) {
+            return array( 'id' => $item->ID, 'title' => $item->post_title, 'message' => $item->post_content, 'read' => (bool) get_post_meta( $item->ID, 'is_read', true ), 'date' => get_post_time( 'c', true, $item ) );
+        }, $items ) );
+    }
+    public static function read_notification( $request ) {
+        $id = absint( $request['id'] );
+        if ( self::NOTICE_TYPE !== get_post_type( $id ) || (int) get_post_meta( $id, 'recipient_id', true ) !== get_current_user_id() ) return self::error( 'serenadia_notice_not_found', 'Notification not found.', 404 );
+        update_post_meta( $id, 'is_read', 1 );
+        return rest_ensure_response( array( 'read' => true ) );
+    }
+
+    public static function delete_comment( $request ) {
+        $id = absint( $request['id'] );
+        $comment = get_comment( $id );
+        $reason = sanitize_textarea_field( (string) $request->get_param( 'reason' ) );
+        if ( ! $comment || 'serenadia' !== $comment->comment_type ) return self::error( 'serenadia_comment_not_found', 'Comment not found.', 404 );
+        if ( '' === $reason || mb_strlen( $reason ) > 400 ) return self::error( 'serenadia_removal_reason_required', 'A removal reason is required (maximum 400 characters).' );
+        self::notify( (int) $comment->user_id, 'Your comment was removed', 'Your comment on Serenadia was removed by the moderation team. Reason: ' . $reason, array( 'comment_id' => $id, 'reason' => $reason ) );
+        wp_delete_comment( $id, true );
+        return rest_ensure_response( array( 'deleted' => true, 'notification_sent' => (bool) $comment->user_id ) );
+    }
+
+    public static function decide_report( $request ) {
+        $id = absint( $request['id'] );
+        $report = get_post( $id );
+        $decision = sanitize_key( (string) $request->get_param( 'decision' ) );
+        $message = sanitize_textarea_field( (string) $request->get_param( 'message' ) );
+        if ( ! $report || self::REPORT_TYPE !== $report->post_type || ! in_array( $decision, array( 'approved', 'rejected' ), true ) ) return self::error( 'serenadia_report_not_found', 'Report not found or decision invalid.', 404 );
+        if ( 'open' !== get_post_meta( $id, 'report_status', true ) ) return self::error( 'serenadia_report_already_decided', 'This report has already been reviewed.', 409 );
+        update_post_meta( $id, 'report_status', $decision );
+        update_post_meta( $id, 'moderator_message', $message );
+        self::notify( (int) $report->post_author, 'Your report was ' . $decision, '' !== $message ? $message : ( 'approved' === $decision ? 'The moderation team approved your report.' : 'The moderation team rejected your report.' ), array( 'report_id' => $id ) );
+        return rest_ensure_response( array( 'id' => $id, 'status' => $decision, 'notified' => true ) );
+    }
+
+    public static function intercept_comments( $result, $server, $request ) {
+        if ( '/serenadia/v1/comments' !== $request->get_route() || 'POST' !== strtoupper( $request->get_method() ) ) return $result;
+        if ( ! is_user_logged_in() ) return self::error( 'serenadia_login_required', 'Sign in to comment.', 401 );
+        $post_id = absint( $request->get_param( 'post_id' ) );
+        if ( ! self::valid_news( $post_id ) ) return self::error( 'serenadia_comment_post_not_found', 'News item not found.', 404 );
+        $content = trim( wp_kses( (string) $request->get_param( 'content' ), array() ) );
+        if ( mb_strlen( $content ) < 2 || mb_strlen( $content ) > 1000 ) return self::error( 'serenadia_comment_invalid', 'Comment must be between 2 and 1,000 characters.' );
+        $user = wp_get_current_user();
+        $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
+        $rate = 'serenadia_member_comment_' . hash( 'sha256', get_current_user_id() . '|' . $post_id . '|' . $ip );
+        if ( get_transient( $rate ) ) return self::error( 'serenadia_comment_rate_limited', 'Please wait before commenting again.', 429 );
+        $comment_id = wp_insert_comment( array(
+            'comment_post_ID' => $post_id, 'comment_author' => $user->display_name,
+            'comment_author_email' => $user->user_email, 'comment_content' => $content,
+            'comment_type' => 'serenadia', 'comment_approved' => 1, 'user_id' => $user->ID,
+        ) );
+        if ( ! $comment_id ) return self::error( 'serenadia_comment_save_failed', 'Comment could not be saved.', 500 );
+        set_transient( $rate, 1, 15 );
+        return new WP_REST_Response( array( 'id' => (string) $comment_id, 'status' => 'published', 'message' => 'Your comment is now visible.' ), 201 );
+    }
+}
+Serenadia_Community::init();
