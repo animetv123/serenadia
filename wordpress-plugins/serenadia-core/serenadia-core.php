@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.4
+ * Version: 0.2.5
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -665,12 +665,19 @@ final class Serenadia_Core {
                 $('#serenadia-select-apk').on('click',function(e){
                     e.preventDefault();
                     if(frame){frame.open();return;}
-                    frame=wp.media({title:'<?php echo esc_js( __( 'Select Android APK', 'serenadia-core' ) ); ?>',button:{text:'<?php echo esc_js( __( 'Use this APK', 'serenadia-core' ) ); ?>'},library:{type:'application/vnd.android.package-archive'},multiple:false});
+                    frame=wp.media({title:'<?php echo esc_js( __( 'Select Android APK', 'serenadia-core' ) ); ?>',button:{text:'<?php echo esc_js( __( 'Use this APK', 'serenadia-core' ) ); ?>'},library:{type:null},multiple:false});
                     frame.on('select',function(){
                         var file=frame.state().get('selection').first().toJSON();
-                        if(!file||!file.url||!(/\\.apk$/i).test(file.url.split('?')[0])){window.alert('<?php echo esc_js( __( 'Please select an APK file.', 'serenadia-core' ) ); ?>');return;}
+                        var candidates=file?[file.filename,file.name,file.url]:[];
+                        var isApk=candidates.some(function(value){
+                            if(!value){return false;}
+                            var candidate=String(value).split(/[?#]/)[0];
+                            try{candidate=decodeURIComponent(candidate);}catch(ignore){}
+                            return /\\.apk$/i.test(candidate);
+                        });
+                        if(!file||!file.id||!isApk){window.alert('<?php echo esc_js( __( 'Please select an APK file.', 'serenadia-core' ) ); ?>');return;}
                         $('#serenadia_android_apk_id').val(file.id);
-                        $('#serenadia-apk-name').text(file.filename||file.url.split('/').pop());
+                        $('#serenadia-apk-name').text(file.filename||file.name||file.url.split('/').pop());
                         $('#serenadia-remove-apk').prop('disabled',false);
                     });
                     frame.open();
