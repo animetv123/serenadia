@@ -1,5 +1,5 @@
 name: Build Serenadia WordPress Theme
-# Package the installable theme after UI updates.
+# Package the installable theme after UI and installation-guide updates.
 
 on:
   push:
