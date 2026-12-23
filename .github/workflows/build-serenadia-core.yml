@@ -6,6 +6,7 @@ on:
       - feature/serenadia-core-news-cpt
       - fix/serenadia-rest-editorial-permissions
       - main
+      - feat/member-accounts-community-moderation
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
