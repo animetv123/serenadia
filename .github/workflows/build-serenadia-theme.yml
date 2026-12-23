@@ -14,6 +14,7 @@ on:
       - feat/admin-member-management
       - feat/secondary-hamburger-menu
       - fix/hamburger-menu-rtl-open
+      - fix/contact-page-details-layout
       - feat/editable-hamburger-info-pages
     paths:
       - "wordpress-theme/serenadia/**"
