@@ -259,13 +259,19 @@ final class Serenadia_Core {
             return;
         }
         $video_id = $matches[1];
-        $candidates = array(
-            'https://i.ytimg.com/vi/' . $video_id . '/maxresdefault.jpg',
-            'https://i.ytimg.com/vi/' . $video_id . '/hqdefault.jpg',
-            'https://i.ytimg.com/vi/' . $video_id . '/sddefault.jpg',
-            'https://i.ytimg.com/vi/' . $video_id . '/mqdefault.jpg',
-            'https://i.ytimg.com/vi/' . $video_id . '/default.jpg',
-        );
+        // Fetch through an image proxy first so the WordPress server does not
+        // need direct access to YouTube's image CDN. The video ID is strictly
+        // validated above and the proxy hosts are fixed (not user-controlled).
+        $qualities = array( 'maxresdefault', 'hqdefault', 'sddefault', 'mqdefault', 'default' );
+        $candidates = array();
+        foreach ( $qualities as $quality ) {
+            $image_path = 'i.ytimg.com/vi/' . $video_id . '/' . $quality . '.jpg';
+            $candidates[] = 'https://images.weserv.nl/?url=' . rawurlencode( $image_path );
+            $candidates[] = 'https://wsrv.nl/?url=' . rawurlencode( $image_path );
+        }
+        foreach ( $qualities as $quality ) {
+            $candidates[] = 'https://i.ytimg.com/vi/' . $video_id . '/' . $quality . '.jpg';
+        }
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/media.php';
         require_once ABSPATH . 'wp-admin/includes/image.php';
@@ -280,11 +286,14 @@ final class Serenadia_Core {
                 continue;
             }
             $body = wp_remote_retrieve_body( $response );
-            $type = (string) wp_remote_retrieve_header( $response, 'content-type' );
-            if ( '' === $body || ( false === strpos( $type, 'image/' ) && false === @getimagesizefromstring( $body ) ) ) {
+            // Do not trust a proxy's Content-Type header: accept only bytes that
+            // PHP can identify as a real image, never an HTML error page.
+            $image_info = '' !== $body ? @getimagesizefromstring( $body ) : false;
+            if ( false === $image_info || empty( $image_info['mime'] ) || ! in_array( $image_info['mime'], array( 'image/jpeg', 'image/png', 'image/webp', 'image/gif' ), true ) ) {
                 continue;
             }
-            $tmp = wp_tempnam( 'serenadia-youtube-' . $video_id . '.jpg' );
+            $extension = 'image/png' === $image_info['mime'] ? 'png' : ( 'image/webp' === $image_info['mime'] ? 'webp' : ( 'image/gif' === $image_info['mime'] ? 'gif' : 'jpg' ) );
+            $tmp = wp_tempnam( 'serenadia-youtube-' . $video_id . '.' . $extension );
             if ( ! $tmp || false === file_put_contents( $tmp, $body ) ) {
                 if ( $tmp && file_exists( $tmp ) ) {
                     @unlink( $tmp );
@@ -292,7 +301,7 @@ final class Serenadia_Core {
                 continue;
             }
             $file = array(
-                'name'     => 'serenadia-youtube-' . $video_id . '.jpg',
+                'name'     => 'serenadia-youtube-' . $video_id . '.' . $extension,
                 'tmp_name' => $tmp,
             );
             $attachment_id = media_handle_sideload( $file, $post_id, 'YouTube video thumbnail' );
