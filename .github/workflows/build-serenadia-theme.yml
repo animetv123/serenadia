@@ -11,6 +11,7 @@ on:
       - feat/member-accounts-community-moderation
       - feat/delete-post-and-guest-auth-prompts
       - feat/serenadia-in-app-editorial-management
+      - feat/admin-member-management
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
