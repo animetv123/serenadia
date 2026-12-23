@@ -223,6 +223,7 @@ final class Serenadia_Community {
             'id' => (int) $user->ID, 'email' => $user->user_email,
             'username' => $user->user_login, 'display_name' => $user->display_name,
             'avatar' => (int) get_user_meta( $user->ID, 'serenadia_avatar_id', true ) ?: null,
+            'avatar_url' => ( get_user_meta( $user->ID, 'serenadia_avatar_id', true ) ? wp_get_attachment_image_url( (int) get_user_meta( $user->ID, 'serenadia_avatar_id', true ), 'thumbnail' ) : '' ),
         );
     }
     public static function me() { return rest_ensure_response( array( 'user' => self::user_payload( wp_get_current_user() ), 'nonce' => wp_create_nonce( 'wp_rest' ) ) ); }
