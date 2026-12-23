@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.7
+ * Version: 0.2.8
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -783,16 +783,18 @@ final class Serenadia_Editorial_Manager {
         $attachment = get_post( absint( $attachment_id ) );
         if ( ! $attachment || 'attachment' !== $attachment->post_type ) return array( 'Attachment not found' );
         $reasons = array();
-        if ( $attachment->post_parent && (int) $attachment->post_parent !== (int) $ignored_parent && get_post( $attachment->post_parent ) ) {
-            $parent = get_post( $attachment->post_parent );
-            $reasons[] = 'Attached to: ' . get_the_title( $parent );
-        }
         $thumbnail = $wpdb->get_var( $wpdb->prepare(
             "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %s AND post_id <> %d LIMIT 1",
             (string) $attachment_id,
             (int) $attachment_id
         ) );
         if ( $thumbnail ) $reasons[] = 'Used as a featured image';
+        $post_meta_attachment_reference = $wpdb->get_var( $wpdb->prepare(
+            "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id <> %d AND meta_value = %s LIMIT 1",
+            (int) $attachment_id,
+            (string) $attachment_id
+        ) );
+        if ( $post_meta_attachment_reference ) $reasons[] = 'Referenced by a custom field';
         $user_attachment_reference = $wpdb->get_var( $wpdb->prepare(
             "SELECT umeta_id FROM {$wpdb->usermeta} WHERE meta_value = %s LIMIT 1",
             (string) $attachment_id
