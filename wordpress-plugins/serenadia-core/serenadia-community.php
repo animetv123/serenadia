@@ -102,6 +102,10 @@ final class Serenadia_Community {
     public static function moderator() {
         return is_user_logged_in() && ( current_user_can( 'manage_options' ) || current_user_can( 'serenadia_access_editorial' ) );
     }
+    private static function text_length( $value ) {
+        return function_exists( 'mb_strlen' ) ? mb_strlen( $value ) : strlen( $value );
+    }
+
     private static function error( $code, $message, $status = 400 ) {
         return new WP_Error( $code, $message, array( 'status' => $status ) );
     }
@@ -162,7 +166,7 @@ final class Serenadia_Community {
         $display = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
         $avatar_id = absint( $request->get_param( 'avatar_id' ) );
         if ( ! preg_match( '/^[a-zA-Z0-9_]{3,20}$/', $username ) || username_exists( $username ) ) return self::error( 'serenadia_username_invalid', 'Choose an available username using 3–20 letters, numbers or underscores.' );
-        if ( mb_strlen( $display ) < 2 || mb_strlen( $display ) > 60 ) return self::error( 'serenadia_display_name_invalid', 'Display name must be between 2 and 60 characters.' );
+        if ( self::text_length( $display ) < 2 || mb_strlen( $display ) > 60 ) return self::error( 'serenadia_display_name_invalid', 'Display name must be between 2 and 60 characters.' );
         if ( $avatar_id && ( 'attachment' !== get_post_type( $avatar_id ) || ! wp_attachment_is_image( $avatar_id ) ) ) return self::error( 'serenadia_avatar_invalid', 'Choose a valid profile image.' );
         $user_id = wp_insert_user( array(
             'user_login' => $username, 'user_email' => $email, 'display_name' => $display,
@@ -214,7 +218,7 @@ final class Serenadia_Community {
         $kind = sanitize_key( (string) $request->get_param( 'kind' ) );
         $target = absint( $request->get_param( 'target_id' ) );
         $reason = sanitize_textarea_field( (string) $request->get_param( 'reason' ) );
-        if ( ! in_array( $kind, array( 'post', 'comment' ), true ) || ! $target || '' === $reason || mb_strlen( $reason ) > 400 ) return self::error( 'serenadia_report_invalid', 'Choose a target and provide a reason (maximum 400 characters).' );
+        if ( ! in_array( $kind, array( 'post', 'comment' ), true ) || ! $target || '' === $reason || self::text_length( $reason ) > 400 ) return self::error( 'serenadia_report_invalid', 'Choose a target and provide a reason (maximum 400 characters).' );
         if ( 'post' === $kind && ! self::valid_news( $target ) ) return self::error( 'serenadia_report_target_missing', 'News item not found.', 404 );
         if ( 'comment' === $kind && ! get_comment( $target ) ) return self::error( 'serenadia_report_target_missing', 'Comment not found.', 404 );
         $id = wp_insert_post( array( 'post_type' => self::REPORT_TYPE, 'post_status' => 'private', 'post_title' => ucfirst( $kind ) . ' report #' . $target, 'post_content' => $reason, 'post_author' => get_current_user_id() ), true );
@@ -291,7 +295,7 @@ final class Serenadia_Community {
         $post_id = absint( $request->get_param( 'post_id' ) );
         if ( ! self::valid_news( $post_id ) ) return self::error( 'serenadia_comment_post_not_found', 'News item not found.', 404 );
         $content = trim( wp_kses( (string) $request->get_param( 'content' ), array() ) );
-        if ( mb_strlen( $content ) < 2 || mb_strlen( $content ) > 1000 ) return self::error( 'serenadia_comment_invalid', 'Comment must be between 2 and 1,000 characters.' );
+        if ( self::text_length( $content ) < 2 || mb_strlen( $content ) > 1000 ) return self::error( 'serenadia_comment_invalid', 'Comment must be between 2 and 1,000 characters.' );
         $user = wp_get_current_user();
         $ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
         $rate = 'serenadia_member_comment_' . hash( 'sha256', get_current_user_id() . '|' . $post_id . '|' . $ip );
