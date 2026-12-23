@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.6
+ * Version: 0.1.7
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -37,8 +37,6 @@ final class Serenadia_Core {
         add_filter( 'use_block_editor_for_post', array( __CLASS__, 'use_classic_editor_for_news_post' ), 100, 2 );
         add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_boxes' ) );
         add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'save_editorial_meta' ), 10, 2 );
-        add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'maybe_import_thumbnail_after_save' ), 20, 3 );
-        add_action( 'rest_after_insert_' . self::POST_TYPE, array( __CLASS__, 'maybe_import_thumbnail_after_rest' ), 10, 3 );
         add_filter( 'rest_pre_insert_' . self::POST_TYPE, array( __CLASS__, 'validate_rest_publish' ), 10, 2 );
         add_filter( 'rest_pre_dispatch', array( __CLASS__, 'guard_rest_editorial_writes' ), 10, 3 );
         add_filter( 'wp_insert_post_data', array( __CLASS__, 'guard_admin_publish' ), 10, 2 );
@@ -230,119 +228,6 @@ final class Serenadia_Core {
                     )
                 )
             );
-        }
-    }
-
-    /**
-     * Import a YouTube thumbnail into the WordPress Media Library when a news
-     * item has a trailer URL but no manually selected featured image.
-     */
-    public static function maybe_import_thumbnail_after_save( $post_id, $post, $update ) {
-        if ( wp_is_post_revision( $post_id ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) ) {
-            return;
-        }
-        self::import_youtube_thumbnail( $post_id );
-    }
-
-    public static function maybe_import_thumbnail_after_rest( $post, $request, $creating ) {
-        if ( $post instanceof WP_Post ) {
-            self::import_youtube_thumbnail( $post->ID );
-        }
-    }
-
-    private static function import_youtube_thumbnail( $post_id ) {
-        if ( get_post_thumbnail_id( $post_id ) ) {
-            return;
-        }
-        $video_url = (string) get_post_meta( $post_id, 'video_url', true );
-        if ( '' === $video_url || ! preg_match( '~(?:youtu\\.be/|youtube(?:-nocookie)?\\.com/(?:watch\\?(?:[^#]*&)?v=|embed/|shorts/|live/|v/))([A-Za-z0-9_-]{11})~i', $video_url, $matches ) ) {
-            return;
-        }
-        $video_id = $matches[1];
-        // Ask YouTube's oEmbed endpoint for the exact official thumbnail URL.
-        // This avoids guessing image URLs and lets YouTube choose the available
-        // thumbnail for this video. Only accept YouTube's own image CDN and a
-        // path containing this validated video ID.
-        $candidates = array();
-        $oembed_url = add_query_arg(
-            array(
-                'url'    => 'https://www.youtube.com/watch?v=' . rawurlencode( $video_id ),
-                'format' => 'json',
-            ),
-            'https://www.youtube.com/oembed'
-        );
-        $oembed_response = wp_remote_get( $oembed_url, array(
-            'timeout'     => 12,
-            'redirection' => 2,
-            'user-agent'  => 'WordPress/Serenadia',
-        ) );
-        if ( ! is_wp_error( $oembed_response ) && 200 === (int) wp_remote_retrieve_response_code( $oembed_response ) ) {
-            $oembed_data = json_decode( wp_remote_retrieve_body( $oembed_response ), true );
-            $thumbnail_url = isset( $oembed_data['thumbnail_url'] ) ? esc_url_raw( $oembed_data['thumbnail_url'] ) : '';
-            $thumbnail_host = $thumbnail_url ? strtolower( (string) wp_parse_url( $thumbnail_url, PHP_URL_HOST ) ) : '';
-            $thumbnail_path = $thumbnail_url ? (string) wp_parse_url( $thumbnail_url, PHP_URL_PATH ) : '';
-            if (
-                $thumbnail_url &&
-                in_array( $thumbnail_host, array( 'i.ytimg.com', 'img.youtube.com' ), true ) &&
-                false !== strpos( $thumbnail_path, '/vi/' . $video_id . '/' )
-            ) {
-                // Try the exact oEmbed image directly, then through image proxies
-                // in case the hosting provider cannot reach YouTube's CDN.
-                $candidates[] = $thumbnail_url;
-                $candidates[] = 'https://images.weserv.nl/?url=' . rawurlencode( $thumbnail_url );
-                $candidates[] = 'https://wsrv.nl/?url=' . rawurlencode( $thumbnail_url );
-            }
-        }
-
-        // Fallbacks for servers where oEmbed itself is unavailable.
-        $qualities = array( 'maxresdefault', 'hqdefault', 'sddefault', 'mqdefault', 'default' );
-        foreach ( $qualities as $quality ) {
-            $image_url = 'https://i.ytimg.com/vi/' . $video_id . '/' . $quality . '.jpg';
-            $candidates[] = $image_url;
-            $candidates[] = 'https://images.weserv.nl/?url=' . rawurlencode( $image_url );
-            $candidates[] = 'https://wsrv.nl/?url=' . rawurlencode( $image_url );
-        }
-        require_once ABSPATH . 'wp-admin/includes/file.php';
-        require_once ABSPATH . 'wp-admin/includes/media.php';
-        require_once ABSPATH . 'wp-admin/includes/image.php';
-
-        foreach ( $candidates as $candidate ) {
-            $response = wp_remote_get( $candidate, array(
-                'timeout'     => 15,
-                'redirection' => 3,
-                'user-agent'  => 'WordPress/Serenadia',
-            ) );
-            if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-                continue;
-            }
-            $body = wp_remote_retrieve_body( $response );
-            // Do not trust a proxy's Content-Type header: accept only bytes that
-            // PHP can identify as a real image, never an HTML error page.
-            $image_info = '' !== $body ? @getimagesizefromstring( $body ) : false;
-            if ( false === $image_info || empty( $image_info['mime'] ) || ! in_array( $image_info['mime'], array( 'image/jpeg', 'image/png', 'image/webp', 'image/gif' ), true ) ) {
-                continue;
-            }
-            $extension = 'image/png' === $image_info['mime'] ? 'png' : ( 'image/webp' === $image_info['mime'] ? 'webp' : ( 'image/gif' === $image_info['mime'] ? 'gif' : 'jpg' ) );
-            $tmp = wp_tempnam( 'serenadia-youtube-' . $video_id . '.' . $extension );
-            if ( ! $tmp || false === file_put_contents( $tmp, $body ) ) {
-                if ( $tmp && file_exists( $tmp ) ) {
-                    @unlink( $tmp );
-                }
-                continue;
-            }
-            $file = array(
-                'name'     => 'serenadia-youtube-' . $video_id . '.' . $extension,
-                'tmp_name' => $tmp,
-            );
-            $attachment_id = media_handle_sideload( $file, $post_id, 'YouTube video thumbnail' );
-            if ( is_wp_error( $attachment_id ) ) {
-                if ( file_exists( $tmp ) ) {
-                    @unlink( $tmp );
-                }
-                continue;
-            }
-            set_post_thumbnail( $post_id, $attachment_id );
-            return;
         }
     }
 
