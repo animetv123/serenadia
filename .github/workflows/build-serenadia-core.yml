@@ -13,6 +13,7 @@ on:
       - feat/platform-install-guide-apk-upload
       - feat/final-install-contact-menu-polish
       - fix/android-apk-media-picker-validation
+      - fix/apk-picker-use-attachment-id
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
