@@ -729,6 +729,20 @@ final class Serenadia_Editorial_Manager {
     }
 
     public static function routes() {
+        register_rest_route( 'serenadia/v1', '/editorial/media', array(
+            'methods' => 'GET',
+            'callback' => array( __CLASS__, 'list_media' ),
+            'permission_callback' => array( __CLASS__, 'can_manage_media' ),
+            'args' => array(
+                'scope' => array( 'default' => 'unused', 'sanitize_callback' => 'sanitize_key' ),
+                'page' => array( 'default' => 1, 'sanitize_callback' => 'absint' ),
+            ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/editorial/media/(?P<id>\\d+)', array(
+            'methods' => 'DELETE',
+            'callback' => array( __CLASS__, 'delete_media' ),
+            'permission_callback' => array( __CLASS__, 'can_manage_media' ),
+        ) );
         register_rest_route( 'serenadia/v1', '/editorial/news', array(
             'methods' => 'GET',
             'callback' => array( __CLASS__, 'list_news' ),
@@ -751,6 +765,125 @@ final class Serenadia_Editorial_Manager {
             'methods' => 'DELETE', 'callback' => array( __CLASS__, 'force_delete_item' ),
             'permission_callback' => array( __CLASS__, 'can_delete_item' ),
         ) );
+    }
+
+    /**
+     * Media cleanup is restricted to administrators because deletion is permanent.
+     */
+    public static function can_manage_media() {
+        return is_user_logged_in() && current_user_can( 'manage_options' );
+    }
+
+    /**
+     * Conservatively detect references to an image anywhere in WordPress.
+     * False positives keep a file safe; they never cause a used image to be deleted.
+     */
+    private static function media_usage_reasons( $attachment_id ) {
+        global $wpdb;
+        $attachment = get_post( absint( $attachment_id ) );
+        if ( ! $attachment || 'attachment' !== $attachment->post_type ) return array( 'Attachment not found' );
+        $reasons = array();
+        if ( $attachment->post_parent && get_post( $attachment->post_parent ) ) {
+            $parent = get_post( $attachment->post_parent );
+            $reasons[] = 'Attached to: ' . get_the_title( $parent );
+        }
+        $thumbnail = $wpdb->get_var( $wpdb->prepare(
+            "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %s AND post_id <> %d LIMIT 1",
+            (string) $attachment_id,
+            (int) $attachment_id
+        ) );
+        if ( $thumbnail ) $reasons[] = 'Used as a featured image';
+
+        $url = wp_get_attachment_url( $attachment_id );
+        $file = get_attached_file( $attachment_id );
+        $basename = $file ? wp_basename( $file ) : '';
+        $needles = array_filter( array_unique( array( $basename, $url ? wp_parse_url( $url, PHP_URL_PATH ) : '' ) ) );
+        foreach ( $needles as $needle ) {
+            $like = '%' . $wpdb->esc_like( $needle ) . '%';
+            $content = $wpdb->get_var( $wpdb->prepare(
+                "SELECT ID FROM {$wpdb->posts} WHERE ID <> %d AND post_content LIKE %s LIMIT 1",
+                (int) $attachment_id,
+                $like
+            ) );
+            if ( $content ) { $reasons[] = 'Referenced in page or post content'; break; }
+            $meta = $wpdb->get_var( $wpdb->prepare(
+                "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id <> %d AND meta_value LIKE %s LIMIT 1",
+                (int) $attachment_id,
+                $like
+            ) );
+            if ( $meta ) { $reasons[] = 'Referenced in custom fields'; break; }
+            $option = $wpdb->get_var( $wpdb->prepare(
+                "SELECT option_id FROM {$wpdb->options} WHERE option_value LIKE %s LIMIT 1",
+                $like
+            ) );
+            if ( $option ) { $reasons[] = 'Referenced in site settings'; break; }
+            $user_meta = $wpdb->get_var( $wpdb->prepare(
+                "SELECT umeta_id FROM {$wpdb->usermeta} WHERE meta_value LIKE %s LIMIT 1",
+                $like
+            ) );
+            if ( $user_meta ) { $reasons[] = 'Referenced in user data'; break; }
+        }
+        return array_values( array_unique( $reasons ) );
+    }
+
+    /**
+     * List images with conservative usage detection for the in-site media manager.
+     */
+    public static function list_media( $request ) {
+        $scope = sanitize_key( (string) $request->get_param( 'scope' ) );
+        if ( ! in_array( $scope, array( 'unused', 'all' ), true ) ) $scope = 'unused';
+        $page = max( 1, absint( $request->get_param( 'page' ) ) );
+        $per_page = 30;
+        $attachments = get_posts( array(
+            'post_type' => 'attachment',
+            'post_status' => 'inherit',
+            'post_mime_type' => 'image',
+            'numberposts' => $per_page,
+            'offset' => ( $page - 1 ) * $per_page,
+            'orderby' => 'date',
+            'order' => 'DESC',
+        ) );
+        $items = array();
+        foreach ( $attachments as $attachment ) {
+            $reasons = self::media_usage_reasons( $attachment->ID );
+            $used = ! empty( $reasons );
+            if ( 'unused' === $scope && $used ) continue;
+            $file = get_attached_file( $attachment->ID );
+            $items[] = array(
+                'id' => (int) $attachment->ID,
+                'title' => get_the_title( $attachment ),
+                'url' => wp_get_attachment_image_url( $attachment->ID, 'medium' ) ?: wp_get_attachment_url( $attachment->ID ),
+                'filename' => $file ? wp_basename( $file ) : '',
+                'date' => get_post_time( 'c', true, $attachment ),
+                'used' => $used,
+                'usage' => $reasons,
+            );
+        }
+        return rest_ensure_response( array(
+            'items' => $items,
+            'page' => $page,
+            'per_page' => $per_page,
+            'has_more' => count( $attachments ) === $per_page,
+            'scope' => $scope,
+        ) );
+    }
+
+    /**
+     * Delete an image only after repeating the usage check on the server.
+     */
+    public static function delete_media( $request ) {
+        $attachment_id = absint( $request['id'] );
+        $attachment = get_post( $attachment_id );
+        if ( ! $attachment || 'attachment' !== $attachment->post_type || 0 !== strpos( (string) $attachment->post_mime_type, 'image/' ) ) {
+            return self::error( 'serenadia_media_not_found', 'Image attachment not found.', 404 );
+        }
+        $reasons = self::media_usage_reasons( $attachment_id );
+        if ( ! empty( $reasons ) ) {
+            return new WP_Error( 'serenadia_media_in_use', 'This image is still referenced and cannot be deleted safely.', array( 'status' => 409, 'usage' => $reasons ) );
+        }
+        $deleted = wp_delete_attachment( $attachment_id, true );
+        if ( ! $deleted ) return self::error( 'serenadia_media_delete_failed', 'The image could not be deleted.', 500 );
+        return rest_ensure_response( array( 'deleted' => true, 'id' => $attachment_id ) );
     }
 
     private static function item( $request ) {
