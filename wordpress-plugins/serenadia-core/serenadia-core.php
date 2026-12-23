@@ -27,6 +27,8 @@ final class Serenadia_Core {
     public static function init() {
         add_action( 'admin_menu', array( __CLASS__, 'register_site_settings_page' ) );
         add_action( 'admin_init', array( __CLASS__, 'register_site_settings' ) );
+        add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_settings_media' ) );
+        add_filter( 'upload_mimes', array( __CLASS__, 'allow_android_apk_upload' ) );
         add_action( 'init', array( __CLASS__, 'register_content_model' ) );
         add_action( 'init', array( __CLASS__, 'register_meta' ) );
         add_action( 'rest_api_init', array( __CLASS__, 'register_comment_routes' ) );
@@ -561,6 +563,19 @@ final class Serenadia_Core {
         register_setting( 'serenadia_site_settings', 'serenadia_site_settings', array( __CLASS__, 'sanitize_site_settings' ) );
     }
 
+    public static function enqueue_settings_media( $hook ) {
+        if ( 'settings_page_serenadia-site-settings' === $hook && current_user_can( 'manage_options' ) ) {
+            wp_enqueue_media();
+        }
+    }
+
+    public static function allow_android_apk_upload( $mimes ) {
+        if ( current_user_can( 'manage_options' ) ) {
+            $mimes['apk'] = 'application/vnd.android.package-archive';
+        }
+        return $mimes;
+    }
+
     public static function sanitize_site_settings( $input ) {
         $input = is_array( $input ) ? $input : array();
         $fields = array(
@@ -577,7 +592,21 @@ final class Serenadia_Core {
             'youtube_url' => isset( $input['youtube_url'] ) ? esc_url_raw( trim( $input['youtube_url'] ) ) : '',
             'contact_email' => isset( $input['contact_email'] ) ? sanitize_email( trim( $input['contact_email'] ) ) : '',
             'copyright_text' => isset( $input['copyright_text'] ) ? sanitize_textarea_field( $input['copyright_text'] ) : '',
+            'android_apk_id' => self::sanitize_android_apk_id( isset( $input['android_apk_id'] ) ? $input['android_apk_id'] : 0 ),
         ) );
+    }
+
+    private static function sanitize_android_apk_id( $attachment_id ) {
+        $attachment_id = absint( $attachment_id );
+        if ( ! $attachment_id || 'attachment' !== get_post_type( $attachment_id ) ) {
+            return 0;
+        }
+        $file = get_attached_file( $attachment_id );
+        $type = wp_check_filetype( $file );
+        if ( empty( $file ) || 'apk' !== strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ) || empty( $type['type'] ) || 'application/vnd.android.package-archive' !== $type['type'] ) {
+            return 0;
+        }
+        return $attachment_id;
     }
 
     public static function render_site_settings_page() {
@@ -588,6 +617,7 @@ final class Serenadia_Core {
         $settings = wp_parse_args( is_array( $settings ) ? $settings : array(), array(
             'x_url' => '', 'youtube_url' => '', 'contact_email' => '',
             'copyright_text' => 'هرگونه استفاده از مطالب وب‌سایت با کسب اجازه مجاز است. کلیه حقوق این وب‌سایت متعلق به سرنادیا است.',
+            'android_apk_id' => 0,
             'about_title_en' => 'About Serenadia', 'about_title_fa' => 'درباره سرنادیا',
             'about_content_en' => "Serenadia is an independent platform for concise news and announcements from the anime industry.\n\nOur goal is to make the latest updates easier to follow through a clean reading experience and bilingual Persian and English content.\n\nEach news post includes its source and an editorial verification status, so readers can understand where the information comes from.",
             'about_content_fa' => "سرنادیا یک پلتفرم مستقل برای انتشار خبرها و اطلاعیه‌های کوتاه از صنعت انیمه است.\n\nهدف ما این است که دنبال‌کردن تازه‌ترین خبرها را با تجربه‌ای ساده و خوانا و محتوای فارسی و انگلیسی آسان‌تر کنیم.\n\nهر خبر همراه با منبع و وضعیت بررسی تحریریه منتشر می‌شود تا خوانندگان بتوانند منشأ اطلاعات را بهتر بشناسند.",
@@ -609,6 +639,7 @@ final class Serenadia_Core {
                     <tr><th scope="row"><label for="serenadia_youtube_url"><?php esc_html_e( 'YouTube channel URL', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="url" id="serenadia_youtube_url" name="serenadia_site_settings[youtube_url]" value="<?php echo esc_attr( $settings['youtube_url'] ); ?>" placeholder="https://youtube.com/@your-channel"></td></tr>
                     <tr><th scope="row"><label for="serenadia_contact_email"><?php esc_html_e( 'Contact email', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="email" id="serenadia_contact_email" name="serenadia_site_settings[contact_email]" value="<?php echo esc_attr( $settings['contact_email'] ); ?>" placeholder="hello@example.com"></td></tr>
                     <tr><th scope="row"><label for="serenadia_copyright_text"><?php esc_html_e( 'Copyright text', 'serenadia-core' ); ?></label></th><td><textarea class="large-text" rows="3" id="serenadia_copyright_text" name="serenadia_site_settings[copyright_text]"><?php echo esc_textarea( $settings['copyright_text'] ); ?></textarea></td></tr>
+                    <tr><th scope="row"><label for="serenadia_android_apk_id"><?php esc_html_e( 'Android APK file', 'serenadia-core' ); ?></label></th><td><input type="hidden" id="serenadia_android_apk_id" name="serenadia_site_settings[android_apk_id]" value="<?php echo esc_attr( absint( $settings['android_apk_id'] ) ); ?>"><button type="button" class="button" id="serenadia-select-apk"><?php esc_html_e( 'Choose APK file', 'serenadia-core' ); ?></button> <button type="button" class="button" id="serenadia-remove-apk" <?php disabled( empty( $settings['android_apk_id'] ) ); ?>><?php esc_html_e( 'Remove', 'serenadia-core' ); ?></button><p class="description" id="serenadia-apk-name"><?php echo ! empty( $settings['android_apk_id'] ) ? esc_html( basename( get_attached_file( absint( $settings['android_apk_id'] ) ) ) ) : esc_html__( 'No APK selected. The Android download button will stay hidden.', 'serenadia-core' ); ?></p><p class="description"><?php esc_html_e( 'Upload an .apk file here. It will be stored in the WordPress Media Library and linked from the Android installation card.', 'serenadia-core' ); ?></p></td></tr>
                     <tr><th colspan="2"><h2><?php esc_html_e( 'Hamburger menu pages — editable Persian and English content', 'serenadia-core' ); ?></h2></th></tr>
                     <?php
                     $page_fields = array(
@@ -628,6 +659,29 @@ final class Serenadia_Core {
                 </table>
                 <?php submit_button( __( 'Save Serenadia Settings', 'serenadia-core' ) ); ?>
             </form>
+            <script>
+            jQuery(function($){
+                var frame;
+                $('#serenadia-select-apk').on('click',function(e){
+                    e.preventDefault();
+                    if(frame){frame.open();return;}
+                    frame=wp.media({title:'<?php echo esc_js( __( 'Select Android APK', 'serenadia-core' ) ); ?>',button:{text:'<?php echo esc_js( __( 'Use this APK', 'serenadia-core' ) ); ?>'},library:{type:'application/vnd.android.package-archive'},multiple:false});
+                    frame.on('select',function(){
+                        var file=frame.state().get('selection').first().toJSON();
+                        if(!file||!file.url||!(/\\.apk$/i).test(file.url.split('?')[0])){window.alert('<?php echo esc_js( __( 'Please select an APK file.', 'serenadia-core' ) ); ?>');return;}
+                        $('#serenadia_android_apk_id').val(file.id);
+                        $('#serenadia-apk-name').text(file.filename||file.url.split('/').pop());
+                        $('#serenadia-remove-apk').prop('disabled',false);
+                    });
+                    frame.open();
+                });
+                $('#serenadia-remove-apk').on('click',function(){
+                    $('#serenadia_android_apk_id').val('0');
+                    $('#serenadia-apk-name').text('<?php echo esc_js( __( 'No APK selected. The Android download button will stay hidden.', 'serenadia-core' ) ); ?>');
+                    $(this).prop('disabled',true);
+                });
+            });
+            </script>
         </div>
         <?php
     }
