@@ -56,9 +56,6 @@ final class Serenadia_Community {
         register_rest_route( 'serenadia/v1', '/auth/verify-code', array(
             'methods' => 'POST', 'callback' => array( __CLASS__, 'verify_code' ), 'permission_callback' => '__return_true',
         ) );
-        register_rest_route( 'serenadia/v1', '/auth/upload-avatar', array(
-            'methods' => 'POST', 'callback' => array( __CLASS__, 'upload_avatar' ), 'permission_callback' => '__return_true',
-        ) );
         register_rest_route( 'serenadia/v1', '/auth/complete-profile', array(
             'methods' => 'POST', 'callback' => array( __CLASS__, 'complete_profile' ), 'permission_callback' => '__return_true',
         ) );
@@ -67,6 +64,9 @@ final class Serenadia_Community {
         ) );
         register_rest_route( 'serenadia/v1', '/me', array(
             'methods' => 'GET', 'callback' => array( __CLASS__, 'me' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/me/avatar', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'update_avatar' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
         ) );
         register_rest_route( 'serenadia/v1', '/likes/(?P<post_id>\d+)', array(
             array( 'methods' => 'GET', 'callback' => array( __CLASS__, 'like_status' ), 'permission_callback' => '__return_true' ),
@@ -170,31 +170,6 @@ final class Serenadia_Community {
         return rest_ensure_response( array( 'authenticated' => false, 'profile_ticket' => $ticket, 'next' => 'complete-profile' ) );
     }
 
-    public static function upload_avatar( $request ) {
-        $ticket = sanitize_text_field( (string) $request->get_param( 'profile_ticket' ) );
-        $key = 'serenadia_signup_' . hash( 'sha256', $ticket );
-        $email = get_transient( $key );
-        if ( ! $email || ! is_email( $email ) ) return self::error( 'serenadia_signup_expired', 'Please verify your email again.', 401 );
-        $files = $request->get_file_params();
-        if ( empty( $files['avatar'] ) || ! empty( $files['avatar']['error'] ) ) return self::error( 'serenadia_avatar_missing', 'Choose an image to upload.' );
-        $file = $files['avatar'];
-        if ( (int) $file['size'] > 2 * MB_IN_BYTES ) return self::error( 'serenadia_avatar_too_large', 'Profile images must be 2 MB or smaller.' );
-        $checked = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'] );
-        if ( empty( $checked['type'] ) || 0 !== strpos( $checked['type'], 'image/' ) || ! in_array( $checked['type'], array( 'image/jpeg', 'image/png', 'image/webp' ), true ) ) return self::error( 'serenadia_avatar_type_invalid', 'Only PNG, JPG and WEBP images are accepted.' );
-        require_once ABSPATH . 'wp-admin/includes/file.php';
-        require_once ABSPATH . 'wp-admin/includes/image.php';
-        $upload = wp_handle_upload( $file, array( 'test_form' => false, 'mimes' => array( 'jpg|jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp' ) ) );
-        if ( isset( $upload['error'] ) ) return self::error( 'serenadia_avatar_upload_failed', $upload['error'], 500 );
-        $attachment_id = wp_insert_attachment( array(
-            'post_mime_type' => $upload['type'], 'post_title' => sanitize_file_name( pathinfo( $upload['file'], PATHINFO_FILENAME ) ),
-            'post_status' => 'inherit', 'post_author' => 0,
-        ), $upload['file'] );
-        if ( is_wp_error( $attachment_id ) ) return $attachment_id;
-        $metadata = wp_generate_attachment_metadata( $attachment_id, $upload['file'] );
-        if ( $metadata ) wp_update_attachment_metadata( $attachment_id, $metadata );
-        return rest_ensure_response( array( 'avatar_id' => (int) $attachment_id ) );
-    }
-
     public static function complete_profile( $request ) {
         $ticket = sanitize_text_field( (string) $request->get_param( 'profile_ticket' ) );
         $key = 'serenadia_signup_' . hash( 'sha256', $ticket );
@@ -202,29 +177,51 @@ final class Serenadia_Community {
         if ( ! $email || ! is_email( $email ) ) return self::error( 'serenadia_signup_expired', 'Please verify your email again.', 401 );
         $username = sanitize_user( (string) $request->get_param( 'username' ), true );
         $display = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
-        $avatar_id = absint( $request->get_param( 'avatar_id' ) );
+        $avatar = sanitize_key( (string) $request->get_param( 'avatar' ) );
+        if ( ! in_array( $avatar, array( 'cat', 'fox', 'panda', 'bunny' ), true ) ) $avatar = 'cat';
         if ( ! preg_match( '/^[a-zA-Z0-9_]{3,20}$/', $username ) || username_exists( $username ) ) return self::error( 'serenadia_username_invalid', 'Choose an available username using 3–20 letters, numbers or underscores.' );
         if ( self::text_length( $display ) < 2 || mb_strlen( $display ) > 60 ) return self::error( 'serenadia_display_name_invalid', 'Display name must be between 2 and 60 characters.' );
-        if ( $avatar_id && ( 'attachment' !== get_post_type( $avatar_id ) || ! wp_attachment_is_image( $avatar_id ) ) ) return self::error( 'serenadia_avatar_invalid', 'Choose a valid profile image.' );
         $user_id = wp_insert_user( array(
             'user_login' => $username, 'user_email' => $email, 'display_name' => $display,
             'user_pass' => wp_generate_password( 64, true, true ), 'role' => 'subscriber',
         ) );
         if ( is_wp_error( $user_id ) ) return $user_id;
         update_user_meta( $user_id, 'serenadia_email_verified', 1 );
-        if ( $avatar_id ) update_user_meta( $user_id, 'serenadia_avatar_id', $avatar_id );
+        update_user_meta( $user_id, 'serenadia_avatar_key', $avatar );
+        update_user_meta( $user_id, 'serenadia_avatar_changed_at', time() );
         delete_transient( $key );
         wp_set_current_user( $user_id );
         wp_set_auth_cookie( $user_id, true, is_ssl() );
         return rest_ensure_response( array( 'created' => true, 'nonce' => wp_create_nonce( 'wp_rest' ), 'user' => self::user_payload( get_user_by( 'id', $user_id ) ) ) );
     }
 
+    public static function update_avatar( $request ) {
+        $avatar = sanitize_key( (string) $request->get_param( 'avatar' ) );
+        if ( ! in_array( $avatar, array( 'cat', 'fox', 'panda', 'bunny' ), true ) ) {
+            return self::error( 'serenadia_avatar_invalid', 'Choose one of the four available avatars.' );
+        }
+        $user_id = get_current_user_id();
+        $current = get_user_meta( $user_id, 'serenadia_avatar_key', true );
+        if ( $current === $avatar ) {
+            return rest_ensure_response( array( 'updated' => true, 'nonce' => wp_create_nonce( 'wp_rest' ), 'user' => self::user_payload( wp_get_current_user() ) ) );
+        }
+        $changed_at = (int) get_user_meta( $user_id, 'serenadia_avatar_changed_at', true );
+        $available_at = $changed_at ? $changed_at + ( 30 * DAY_IN_SECONDS ) : 0;
+        if ( $available_at && time() < $available_at ) {
+            return new WP_Error( 'serenadia_avatar_cooldown', 'You can change your avatar once every 30 days.', array( 'status' => 429, 'available_at' => $available_at ) );
+        }
+        update_user_meta( $user_id, 'serenadia_avatar_key', $avatar );
+        update_user_meta( $user_id, 'serenadia_avatar_changed_at', time() );
+        return rest_ensure_response( array( 'updated' => true, 'nonce' => wp_create_nonce( 'wp_rest' ), 'user' => self::user_payload( wp_get_current_user() ) ) );
+    }
+
     private static function user_payload( $user ) {
         return array(
             'id' => (int) $user->ID, 'email' => $user->user_email,
             'username' => $user->user_login, 'display_name' => $user->display_name,
-            'avatar' => (int) get_user_meta( $user->ID, 'serenadia_avatar_id', true ) ?: null,
-            'avatar_url' => ( get_user_meta( $user->ID, 'serenadia_avatar_id', true ) ? wp_get_attachment_image_url( (int) get_user_meta( $user->ID, 'serenadia_avatar_id', true ), 'thumbnail' ) : '' ),
+            'avatar' => ( in_array( get_user_meta( $user->ID, 'serenadia_avatar_key', true ), array( 'cat', 'fox', 'panda', 'bunny' ), true ) ? get_user_meta( $user->ID, 'serenadia_avatar_key', true ) : 'cat' ),
+            'avatar_change_available_at' => ( (int) get_user_meta( $user->ID, 'serenadia_avatar_changed_at', true ) ? ( (int) get_user_meta( $user->ID, 'serenadia_avatar_changed_at', true ) + ( 30 * DAY_IN_SECONDS ) ) : 0 ),
+            'avatar_url' => get_stylesheet_directory_uri() . '/assets/avatars/' . ( in_array( get_user_meta( $user->ID, 'serenadia_avatar_key', true ), array( 'cat', 'fox', 'panda', 'bunny' ), true ) ? get_user_meta( $user->ID, 'serenadia_avatar_key', true ) : 'cat' ) . '.svg',
         );
     }
     public static function me() { return rest_ensure_response( array( 'user' => self::user_payload( wp_get_current_user() ), 'nonce' => wp_create_nonce( 'wp_rest' ) ) ); }
