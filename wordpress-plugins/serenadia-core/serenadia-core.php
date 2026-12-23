@@ -19,6 +19,7 @@ final class Serenadia_Core {
         'title_fa',
         'content_fa',
         'content_source',
+        'source_account_url',
         'video_url',
         'verification_status',
     );
@@ -194,6 +195,11 @@ final class Serenadia_Core {
                 'sanitize_callback' => 'esc_url_raw',
                 'description' => 'Original source URL for the news content.',
             ),
+            'source_account_url' => array(
+                'type' => 'string',
+                'sanitize_callback' => 'esc_url_raw',
+                'description' => 'Official studio social account URL.',
+            ),
             'video_url' => array(
                 'type' => 'string',
                 'sanitize_callback' => 'esc_url_raw',
@@ -268,6 +274,10 @@ final class Serenadia_Core {
         <div class="serenadia-field">
             <label for="serenadia_content_source">Content source URL *</label>
             <input type="url" id="serenadia_content_source" name="serenadia_news_meta[content_source]" value="<?php echo esc_attr( $values['content_source'] ); ?>">
+        </div>
+        <div class="serenadia-field">
+            <label for="serenadia_source_account_url">Official studio account (X / Twitter)</label>
+            <input type="url" id="serenadia_source_account_url" name="serenadia_news_meta[source_account_url]" value="<?php echo esc_attr( $values['source_account_url'] ); ?>">
         </div>
         <div class="serenadia-field">
             <label for="serenadia_video_url">YouTube trailer URL</label>
