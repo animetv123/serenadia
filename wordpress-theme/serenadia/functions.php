@@ -26,6 +26,9 @@ add_action(
                 'edit_posts' => true,
                 'edit_published_posts' => true,
                 'publish_posts' => true,
+                'delete_posts' => true,
+                'delete_published_posts' => true,
+                'delete_others_posts' => true,
                 'serenadia_access_editorial' => true,
             ),
             'serenadia_writer' => array(
@@ -34,6 +37,9 @@ add_action(
                 'edit_posts' => true,
                 'edit_published_posts' => true,
                 'publish_posts' => true,
+                'delete_posts' => true,
+                'delete_published_posts' => true,
+                'delete_others_posts' => true,
                 'serenadia_access_editorial' => true,
             ),
             'serenadia_studio' => array(
@@ -42,6 +48,9 @@ add_action(
                 'edit_posts' => true,
                 'edit_published_posts' => true,
                 'publish_posts' => true,
+                'delete_posts' => true,
+                'delete_published_posts' => true,
+                'delete_others_posts' => true,
                 'serenadia_access_editorial' => true,
             ),
         );
