@@ -18,6 +18,7 @@ on:
       - fix/apk-picker-use-attachment-id
       - fix/serenadia-media-library-sync
       - fix/media-manager-usage-detection
+      - fix/media-meta-hook-argument-count
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
