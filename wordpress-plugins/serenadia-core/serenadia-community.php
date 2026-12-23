@@ -56,6 +56,9 @@ final class Serenadia_Community {
         register_rest_route( 'serenadia/v1', '/auth/verify-code', array(
             'methods' => 'POST', 'callback' => array( __CLASS__, 'verify_code' ), 'permission_callback' => '__return_true',
         ) );
+        register_rest_route( 'serenadia/v1', '/auth/upload-avatar', array(
+            'methods' => 'POST', 'callback' => array( __CLASS__, 'upload_avatar' ), 'permission_callback' => '__return_true',
+        ) );
         register_rest_route( 'serenadia/v1', '/auth/complete-profile', array(
             'methods' => 'POST', 'callback' => array( __CLASS__, 'complete_profile' ), 'permission_callback' => '__return_true',
         ) );
@@ -164,6 +167,31 @@ final class Serenadia_Community {
         $ticket = wp_generate_password( 48, false, false );
         set_transient( 'serenadia_signup_' . hash( 'sha256', $ticket ), $email, 15 * MINUTE_IN_SECONDS );
         return rest_ensure_response( array( 'authenticated' => false, 'profile_ticket' => $ticket, 'next' => 'complete-profile' ) );
+    }
+
+    public static function upload_avatar( $request ) {
+        $ticket = sanitize_text_field( (string) $request->get_param( 'profile_ticket' ) );
+        $key = 'serenadia_signup_' . hash( 'sha256', $ticket );
+        $email = get_transient( $key );
+        if ( ! $email || ! is_email( $email ) ) return self::error( 'serenadia_signup_expired', 'Please verify your email again.', 401 );
+        $files = $request->get_file_params();
+        if ( empty( $files['avatar'] ) || ! empty( $files['avatar']['error'] ) ) return self::error( 'serenadia_avatar_missing', 'Choose an image to upload.' );
+        $file = $files['avatar'];
+        if ( (int) $file['size'] > 2 * MB_IN_BYTES ) return self::error( 'serenadia_avatar_too_large', 'Profile images must be 2 MB or smaller.' );
+        $checked = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'] );
+        if ( empty( $checked['type'] ) || 0 !== strpos( $checked['type'], 'image/' ) || ! in_array( $checked['type'], array( 'image/jpeg', 'image/png', 'image/webp' ), true ) ) return self::error( 'serenadia_avatar_type_invalid', 'Only PNG, JPG and WEBP images are accepted.' );
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+        require_once ABSPATH . 'wp-admin/includes/image.php';
+        $upload = wp_handle_upload( $file, array( 'test_form' => false, 'mimes' => array( 'jpg|jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp' ) ) );
+        if ( isset( $upload['error'] ) ) return self::error( 'serenadia_avatar_upload_failed', $upload['error'], 500 );
+        $attachment_id = wp_insert_attachment( array(
+            'post_mime_type' => $upload['type'], 'post_title' => sanitize_file_name( pathinfo( $upload['file'], PATHINFO_FILENAME ) ),
+            'post_status' => 'inherit', 'post_author' => 0,
+        ), $upload['file'] );
+        if ( is_wp_error( $attachment_id ) ) return $attachment_id;
+        $metadata = wp_generate_attachment_metadata( $attachment_id, $upload['file'] );
+        if ( $metadata ) wp_update_attachment_metadata( $attachment_id, $metadata );
+        return rest_ensure_response( array( 'avatar_id' => (int) $attachment_id ) );
     }
 
     public static function complete_profile( $request ) {
