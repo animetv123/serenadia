@@ -20,6 +20,7 @@ on:
       - feat/final-install-contact-menu-polish
       - fix/hamburger-install-contact-polish
       - fix/serenadia-media-library-sync
+      - fix/featured-image-removal-and-editor-preview
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
