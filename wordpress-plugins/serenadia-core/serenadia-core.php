@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.5
+ * Version: 0.1.6
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -259,18 +259,48 @@ final class Serenadia_Core {
             return;
         }
         $video_id = $matches[1];
-        // Fetch through an image proxy first so the WordPress server does not
-        // need direct access to YouTube's image CDN. The video ID is strictly
-        // validated above and the proxy hosts are fixed (not user-controlled).
-        $qualities = array( 'maxresdefault', 'hqdefault', 'sddefault', 'mqdefault', 'default' );
+        // Ask YouTube's oEmbed endpoint for the exact official thumbnail URL.
+        // This avoids guessing image URLs and lets YouTube choose the available
+        // thumbnail for this video. Only accept YouTube's own image CDN and a
+        // path containing this validated video ID.
         $candidates = array();
-        foreach ( $qualities as $quality ) {
-            $image_path = 'i.ytimg.com/vi/' . $video_id . '/' . $quality . '.jpg';
-            $candidates[] = 'https://images.weserv.nl/?url=' . rawurlencode( $image_path );
-            $candidates[] = 'https://wsrv.nl/?url=' . rawurlencode( $image_path );
+        $oembed_url = add_query_arg(
+            array(
+                'url'    => 'https://www.youtube.com/watch?v=' . rawurlencode( $video_id ),
+                'format' => 'json',
+            ),
+            'https://www.youtube.com/oembed'
+        );
+        $oembed_response = wp_remote_get( $oembed_url, array(
+            'timeout'     => 12,
+            'redirection' => 2,
+            'user-agent'  => 'WordPress/Serenadia',
+        ) );
+        if ( ! is_wp_error( $oembed_response ) && 200 === (int) wp_remote_retrieve_response_code( $oembed_response ) ) {
+            $oembed_data = json_decode( wp_remote_retrieve_body( $oembed_response ), true );
+            $thumbnail_url = isset( $oembed_data['thumbnail_url'] ) ? esc_url_raw( $oembed_data['thumbnail_url'] ) : '';
+            $thumbnail_host = $thumbnail_url ? strtolower( (string) wp_parse_url( $thumbnail_url, PHP_URL_HOST ) ) : '';
+            $thumbnail_path = $thumbnail_url ? (string) wp_parse_url( $thumbnail_url, PHP_URL_PATH ) : '';
+            if (
+                $thumbnail_url &&
+                in_array( $thumbnail_host, array( 'i.ytimg.com', 'img.youtube.com' ), true ) &&
+                false !== strpos( $thumbnail_path, '/vi/' . $video_id . '/' )
+            ) {
+                // Try the exact oEmbed image directly, then through image proxies
+                // in case the hosting provider cannot reach YouTube's CDN.
+                $candidates[] = $thumbnail_url;
+                $candidates[] = 'https://images.weserv.nl/?url=' . rawurlencode( $thumbnail_url );
+                $candidates[] = 'https://wsrv.nl/?url=' . rawurlencode( $thumbnail_url );
+            }
         }
+
+        // Fallbacks for servers where oEmbed itself is unavailable.
+        $qualities = array( 'maxresdefault', 'hqdefault', 'sddefault', 'mqdefault', 'default' );
         foreach ( $qualities as $quality ) {
-            $candidates[] = 'https://i.ytimg.com/vi/' . $video_id . '/' . $quality . '.jpg';
+            $image_url = 'https://i.ytimg.com/vi/' . $video_id . '/' . $quality . '.jpg';
+            $candidates[] = $image_url;
+            $candidates[] = 'https://images.weserv.nl/?url=' . rawurlencode( $image_url );
+            $candidates[] = 'https://wsrv.nl/?url=' . rawurlencode( $image_url );
         }
         require_once ABSPATH . 'wp-admin/includes/file.php';
         require_once ABSPATH . 'wp-admin/includes/media.php';
