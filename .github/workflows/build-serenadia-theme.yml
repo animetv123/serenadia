@@ -15,6 +15,7 @@ on:
       - feat/secondary-hamburger-menu
       - fix/hamburger-menu-rtl-open
       - feat/editable-hamburger-info-pages
+      - feat/platform-install-guide-apk-upload
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
