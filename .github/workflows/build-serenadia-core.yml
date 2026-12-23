@@ -8,6 +8,7 @@ on:
       - feature/serenadia-core-news-cpt
       - fix/serenadia-rest-editorial-permissions
       - main
+      - fix/media-upload-dedupe-and-cleanup
       - feat/member-accounts-community-moderation
       - feat/serenadia-in-app-editorial-management
       - feat/admin-member-management
