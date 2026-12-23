@@ -3,7 +3,7 @@ Contributors: serenadia
 Tags: news, editorial, bilingual
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.2.1
 License: GPLv2 or later
 
 Core editorial content model for Serenadia.
@@ -30,6 +30,10 @@ Installation:
 
 The Serenadia theme now connects its public feed and editorial workspace to this REST API. Editorial users can create drafts, publish, edit, unpublish, and upload featured images. Public visitors can read published news. The companion community module adds email OTP registration and sign-in, member profiles, remembered sessions, member-only likes and reports, immediate member comments, moderation queues, and persistent in-app notifications. Configure and test SMTP delivery before enabling public registration. The theme UI is connected to these endpoints, but account/profile editing beyond initial setup and account deletion workflows remain future work.
 
+
+= 0.2.1 =
+* Restrict the four illustrated avatars to regular reader accounts.
+* Allow administrators and invited editorial team roles to upload their own PNG/JPG/WEBP profile image (2 MB maximum) through a protected endpoint.
 
 = 0.2.0 =
 * Add secure in-app editorial post management, publication status changes, trash, restore and permanent deletion endpoints.
