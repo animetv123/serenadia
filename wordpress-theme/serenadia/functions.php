@@ -24,6 +24,7 @@ add_action(
                 'read' => true,
                 'upload_files' => true,
                 'edit_posts' => true,
+                'edit_others_posts' => true,
                 'edit_published_posts' => true,
                 'publish_posts' => true,
                 'delete_posts' => true,
