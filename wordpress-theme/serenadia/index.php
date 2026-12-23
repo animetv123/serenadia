@@ -20,6 +20,8 @@ if ( is_readable( $prototype_file ) ) {
         'x_url' => '', 'youtube_url' => '', 'contact_email' => '',
         'copyright_text' => 'هرگونه استفاده از مطالب وب‌سایت با کسب اجازه مجاز است. کلیه حقوق این وب‌سایت متعلق به سرنادیا است.',
     ) );
+    $android_apk_id = isset( $footer_settings['android_apk_id'] ) ? absint( $footer_settings['android_apk_id'] ) : 0;
+    $android_apk_url = $android_apk_id ? wp_get_attachment_url( $android_apk_id ) : false;
     $api_config = array(
         'restRoot' => esc_url_raw( rest_url( 'wp/v2/' ) ),
         'customRestRoot' => esc_url_raw( rest_url( 'serenadia/v1/' ) ),
@@ -31,6 +33,7 @@ if ( is_readable( $prototype_file ) ) {
             'youtubeUrl' => ! empty( $footer_settings['youtube_url'] ) ? esc_url_raw( $footer_settings['youtube_url'] ) : '',
             'contactEmail' => ! empty( $footer_settings['contact_email'] ) ? sanitize_email( $footer_settings['contact_email'] ) : '',
             'copyrightText' => isset( $footer_settings['copyright_text'] ) ? sanitize_textarea_field( $footer_settings['copyright_text'] ) : '',
+            'androidApkUrl' => $android_apk_url ? esc_url_raw( $android_apk_url ) : '',
             'pages' => array(
                 'about' => array(
                     'titleEn' => isset( $footer_settings['about_title_en'] ) ? sanitize_text_field( $footer_settings['about_title_en'] ) : 'About Serenadia',
