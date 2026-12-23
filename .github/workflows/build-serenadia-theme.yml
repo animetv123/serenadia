@@ -8,6 +8,7 @@ on:
       - feature/invite-only-editorial-access
       - feature/connect-wordpress-news-api
       - main
+      - fix/media-upload-dedupe-and-cleanup
       - feat/member-accounts-community-moderation
       - feat/delete-post-and-guest-auth-prompts
       - feat/serenadia-in-app-editorial-management
