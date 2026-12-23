@@ -20,6 +20,7 @@ on:
       - fix/serenadia-media-library-sync
       - fix/media-manager-usage-detection
       - fix/media-meta-hook-argument-count
+      - fix/featured-image-removal-and-editor-preview
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
