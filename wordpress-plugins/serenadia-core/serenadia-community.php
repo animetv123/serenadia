@@ -7,7 +7,7 @@
 defined( 'ABSPATH' ) || exit;
 
 final class Serenadia_Community {
-    const VERSION = '1.0.0';
+    const VERSION = '1.0.1';
     const NOTICE_TYPE = 'serenadia_member_notice';
     const REPORT_TYPE = 'serenadia_report';
 
@@ -97,6 +97,12 @@ final class Serenadia_Community {
         register_rest_route( 'serenadia/v1', '/moderation/reports/(?P<id>\d+)/decision', array(
             'methods' => 'POST', 'callback' => array( __CLASS__, 'decide_report' ), 'permission_callback' => array( __CLASS__, 'moderator' ),
         ) );
+        register_rest_route( 'serenadia/v1', '/admin/members', array(
+            'methods' => 'GET', 'callback' => array( __CLASS__, 'admin_members' ), 'permission_callback' => array( __CLASS__, 'member_admin' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/admin/members/(?P<id>\\d+)', array(
+            'methods' => 'DELETE', 'callback' => array( __CLASS__, 'admin_delete_member' ), 'permission_callback' => array( __CLASS__, 'member_admin' ),
+        ) );
     }
 
     public static function member_session_lifetime( $length, $user_id, $remember ) {
@@ -109,6 +115,7 @@ final class Serenadia_Community {
     public static function moderator() {
         return is_user_logged_in() && ( current_user_can( 'manage_options' ) || current_user_can( 'serenadia_access_editorial' ) );
     }
+    public static function member_admin() { return is_user_logged_in() && current_user_can( 'manage_options' ); }
     private static function text_length( $value ) {
         return function_exists( 'mb_strlen' ) ? mb_strlen( $value ) : strlen( $value );
     }
@@ -251,6 +258,7 @@ final class Serenadia_Community {
             'username' => $user->user_login, 'display_name' => $user->display_name,
             'avatar' => $avatar_key,
             'can_upload_avatar' => (bool) $can_upload_avatar,
+            'can_manage_members' => (bool) user_can( $user, 'manage_options' ),
             'avatar_change_available_at' => ( (int) get_user_meta( $user->ID, 'serenadia_avatar_changed_at', true ) ? ( (int) get_user_meta( $user->ID, 'serenadia_avatar_changed_at', true ) + ( 30 * DAY_IN_SECONDS ) ) : 0 ),
             'avatar_url' => $custom_avatar_url ? $custom_avatar_url : get_stylesheet_directory_uri() . '/assets/avatars/' . $avatar_key . '.svg',
         );
@@ -326,6 +334,31 @@ final class Serenadia_Community {
         if ( self::NOTICE_TYPE !== get_post_type( $id ) || (int) get_post_meta( $id, 'recipient_id', true ) !== get_current_user_id() ) return self::error( 'serenadia_notice_not_found', 'Notification not found.', 404 );
         update_post_meta( $id, 'is_read', 1 );
         return rest_ensure_response( array( 'read' => true ) );
+    }
+
+    public static function admin_members( $request ) {
+        $search = sanitize_text_field( (string) $request->get_param( 'search' ) );
+        $args = array( 'role' => 'subscriber', 'number' => 100, 'orderby' => 'registered', 'order' => 'DESC', 'fields' => array( 'ID', 'user_login', 'user_email', 'display_name', 'user_registered' ) );
+        if ( '' !== $search ) { $args['search'] = '*' . $search . '*'; $args['search_columns'] = array( 'user_login', 'user_email', 'display_name' ); }
+        $users = ( new WP_User_Query( $args ) )->get_results();
+        return rest_ensure_response( array_map( function( $user ) {
+            return array( 'id' => (int) $user->ID, 'username' => $user->user_login, 'email' => $user->user_email, 'display_name' => $user->display_name, 'registered' => $user->user_registered );
+        }, $users ) );
+    }
+    public static function admin_delete_member( $request ) {
+        $user_id = absint( $request['id'] ); $target = get_user_by( 'id', $user_id );
+        if ( ! $target ) return self::error( 'serenadia_member_not_found', 'Member not found.', 404 );
+        if ( $user_id === get_current_user_id() ) return self::error( 'serenadia_member_self_delete', 'You cannot delete the account you are currently using.', 403 );
+        if ( ! in_array( 'subscriber', (array) $target->roles, true ) || user_can( $target, 'manage_options' ) || user_can( $target, 'serenadia_access_editorial' ) ) return self::error( 'serenadia_member_protected', 'Only regular reader accounts can be deleted here. Team and administrator accounts are protected.', 403 );
+        global $wpdb;
+        $notice_ids = get_posts( array( 'post_type' => self::NOTICE_TYPE, 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids', 'meta_key' => 'recipient_id', 'meta_value' => $user_id ) );
+        foreach ( $notice_ids as $id ) wp_delete_post( $id, true );
+        $report_ids = get_posts( array( 'post_type' => self::REPORT_TYPE, 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids', 'author' => $user_id ) );
+        foreach ( $report_ids as $id ) wp_delete_post( $id, true );
+        $wpdb->delete( $wpdb->prefix . 'serenadia_likes', array( 'user_id' => $user_id ), array( '%d' ) );
+        require_once ABSPATH . 'wp-admin/includes/user.php';
+        if ( ! wp_delete_user( $user_id, get_current_user_id() ) ) return self::error( 'serenadia_member_delete_failed', 'The member account could not be deleted.', 500 );
+        return rest_ensure_response( array( 'deleted' => true, 'id' => $user_id, 'content_reassigned_to' => get_current_user_id() ) );
     }
 
     public static function moderation_reports() {
