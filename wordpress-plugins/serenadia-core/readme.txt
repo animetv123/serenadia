@@ -3,7 +3,7 @@ Contributors: serenadia
 Tags: news, editorial, bilingual
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 0.2.8
+Stable tag: 0.2.9
 License: GPLv2 or later
 
 Core editorial content model for Serenadia.
@@ -57,3 +57,7 @@ The Serenadia theme now connects its public feed and editorial workspace to this
 = 0.2.8 =
 * Improve unused-image detection by checking real content and metadata references rather than treating an attachment's parent association alone as usage.
 * Protect images referenced by numeric custom-field attachment IDs.
+
+
+= 0.2.9 =
+* Fix featured-image replacement hook argument handling to match WordPress metadata action signatures and prevent fatal errors when saving news.
