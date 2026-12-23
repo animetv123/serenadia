@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.4
+ * Version: 0.1.5
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -37,6 +37,8 @@ final class Serenadia_Core {
         add_filter( 'use_block_editor_for_post', array( __CLASS__, 'use_classic_editor_for_news_post' ), 100, 2 );
         add_action( 'add_meta_boxes', array( __CLASS__, 'add_meta_boxes' ) );
         add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'save_editorial_meta' ), 10, 2 );
+        add_action( 'save_post_' . self::POST_TYPE, array( __CLASS__, 'maybe_import_thumbnail_after_save' ), 20, 3 );
+        add_action( 'rest_after_insert_' . self::POST_TYPE, array( __CLASS__, 'maybe_import_thumbnail_after_rest' ), 10, 3 );
         add_filter( 'rest_pre_insert_' . self::POST_TYPE, array( __CLASS__, 'validate_rest_publish' ), 10, 2 );
         add_filter( 'rest_pre_dispatch', array( __CLASS__, 'guard_rest_editorial_writes' ), 10, 3 );
         add_filter( 'wp_insert_post_data', array( __CLASS__, 'guard_admin_publish' ), 10, 2 );
@@ -228,6 +230,80 @@ final class Serenadia_Core {
                     )
                 )
             );
+        }
+    }
+
+    /**
+     * Import a YouTube thumbnail into the WordPress Media Library when a news
+     * item has a trailer URL but no manually selected featured image.
+     */
+    public static function maybe_import_thumbnail_after_save( $post_id, $post, $update ) {
+        if ( wp_is_post_revision( $post_id ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) ) {
+            return;
+        }
+        self::import_youtube_thumbnail( $post_id );
+    }
+
+    public static function maybe_import_thumbnail_after_rest( $post, $request, $creating ) {
+        if ( $post instanceof WP_Post ) {
+            self::import_youtube_thumbnail( $post->ID );
+        }
+    }
+
+    private static function import_youtube_thumbnail( $post_id ) {
+        if ( get_post_thumbnail_id( $post_id ) ) {
+            return;
+        }
+        $video_url = (string) get_post_meta( $post_id, 'video_url', true );
+        if ( '' === $video_url || ! preg_match( '~(?:youtu\\.be/|youtube(?:-nocookie)?\\.com/(?:watch\\?(?:[^#]*&)?v=|embed/|shorts/|live/|v/))([A-Za-z0-9_-]{11})~i', $video_url, $matches ) ) {
+            return;
+        }
+        $video_id = $matches[1];
+        $candidates = array(
+            'https://i.ytimg.com/vi/' . $video_id . '/maxresdefault.jpg',
+            'https://i.ytimg.com/vi/' . $video_id . '/hqdefault.jpg',
+            'https://i.ytimg.com/vi/' . $video_id . '/sddefault.jpg',
+            'https://i.ytimg.com/vi/' . $video_id . '/mqdefault.jpg',
+            'https://i.ytimg.com/vi/' . $video_id . '/default.jpg',
+        );
+        require_once ABSPATH . 'wp-admin/includes/file.php';
+        require_once ABSPATH . 'wp-admin/includes/media.php';
+        require_once ABSPATH . 'wp-admin/includes/image.php';
+
+        foreach ( $candidates as $candidate ) {
+            $response = wp_remote_get( $candidate, array(
+                'timeout'     => 15,
+                'redirection' => 3,
+                'user-agent'  => 'WordPress/Serenadia',
+            ) );
+            if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+                continue;
+            }
+            $body = wp_remote_retrieve_body( $response );
+            $type = (string) wp_remote_retrieve_header( $response, 'content-type' );
+            if ( '' === $body || ( false === strpos( $type, 'image/' ) && false === @getimagesizefromstring( $body ) ) ) {
+                continue;
+            }
+            $tmp = wp_tempnam( 'serenadia-youtube-' . $video_id . '.jpg' );
+            if ( ! $tmp || false === file_put_contents( $tmp, $body ) ) {
+                if ( $tmp && file_exists( $tmp ) ) {
+                    @unlink( $tmp );
+                }
+                continue;
+            }
+            $file = array(
+                'name'     => 'serenadia-youtube-' . $video_id . '.jpg',
+                'tmp_name' => $tmp,
+            );
+            $attachment_id = media_handle_sideload( $file, $post_id, 'YouTube video thumbnail' );
+            if ( is_wp_error( $attachment_id ) ) {
+                if ( file_exists( $tmp ) ) {
+                    @unlink( $tmp );
+                }
+                continue;
+            }
+            set_post_thumbnail( $post_id, $attachment_id );
+            return;
         }
     }
 
