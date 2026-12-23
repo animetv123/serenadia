@@ -513,3 +513,6 @@ final class Serenadia_Core {
 }
 
 Serenadia_Core::init();
+
+// Member authentication, likes, comments, reports and persistent notifications.
+require_once __DIR__ . '/serenadia-community.php';
