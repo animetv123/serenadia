@@ -578,6 +578,7 @@ final class Serenadia_Core {
             'contact_email' => isset( $input['contact_email'] ) ? sanitize_email( trim( $input['contact_email'] ) ) : '',
             'copyright_text' => isset( $input['copyright_text'] ) ? sanitize_textarea_field( $input['copyright_text'] ) : '',
         ) );
+    }
 
     public static function render_site_settings_page() {
         if ( ! current_user_can( 'manage_options' ) ) {
