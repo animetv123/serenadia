@@ -3,7 +3,7 @@ Contributors: serenadia
 Tags: news, editorial, bilingual
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.1.4
 License: GPLv2 or later
 
 Core editorial content model for Serenadia.
@@ -15,10 +15,11 @@ Features:
 - Anime and Anime Events category taxonomy terms.
 - Announcement and Update news-type taxonomy terms.
 - Featured image support.
-- Content source and image source fields.
+- Content source and optional external YouTube trailer URL; the featured image acts as the video preview.
 - Verification status: Verified, Reported, Unconfirmed.
 - REST API exposure for the post type, taxonomy and metadata.
 - Publishing validation requires both language versions and a content source.
+- Public bilingual announcements appear in the Notifications section for all visitors; only editorial members and administrators can publish them.
 - Uses the existing WordPress editorial roles and capabilities.
 - Server-side REST checks restrict news creation/changes and media uploads to invited Serenadia editorial members and administrators.
 
