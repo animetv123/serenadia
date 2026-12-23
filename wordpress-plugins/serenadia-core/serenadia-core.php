@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.3
+ * Version: 0.1.4
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -19,7 +19,7 @@ final class Serenadia_Core {
         'title_fa',
         'content_fa',
         'content_source',
-        'image_source',
+        'video_url',
         'verification_status',
     );
 
@@ -27,6 +27,7 @@ final class Serenadia_Core {
         add_action( 'init', array( __CLASS__, 'register_content_model' ) );
         add_action( 'init', array( __CLASS__, 'register_meta' ) );
         add_action( 'rest_api_init', array( __CLASS__, 'register_comment_routes' ) );
+        add_action( 'rest_api_init', array( __CLASS__, 'register_announcement_routes' ) );
         // The editorial fields are classic PHP meta boxes. Keep this CPT on
         // the classic editor so their form values and nonce are submitted
         // together with Save Draft / Publish. The REST API remains enabled
@@ -87,6 +88,12 @@ final class Serenadia_Core {
     }
 
     public static function register_content_model() {
+        register_post_type( 'serenadia_notice', array(
+            'labels' => array( 'name' => __( 'Serenadia Announcements', 'serenadia-core' ), 'singular_name' => __( 'Public Announcement', 'serenadia-core' ) ),
+            'public' => false, 'show_ui' => true, 'show_in_rest' => false,
+            'supports' => array( 'title', 'editor', 'author' ), 'capability_type' => 'post', 'map_meta_cap' => true,
+        ) );
+
         register_post_type(
             self::POST_TYPE,
             array(
@@ -187,10 +194,10 @@ final class Serenadia_Core {
                 'sanitize_callback' => 'esc_url_raw',
                 'description' => 'Original source URL for the news content.',
             ),
-            'image_source' => array(
+            'video_url' => array(
                 'type' => 'string',
                 'sanitize_callback' => 'esc_url_raw',
-                'description' => 'Original source URL for the featured image.',
+                'description' => 'External YouTube trailer URL; the featured image is used as its preview.',
             ),
             'verification_status' => array(
                 'type' => 'string',
@@ -263,8 +270,8 @@ final class Serenadia_Core {
             <input type="url" id="serenadia_content_source" name="serenadia_news_meta[content_source]" value="<?php echo esc_attr( $values['content_source'] ); ?>">
         </div>
         <div class="serenadia-field">
-            <label for="serenadia_image_source">Image source URL</label>
-            <input type="url" id="serenadia_image_source" name="serenadia_news_meta[image_source]" value="<?php echo esc_attr( $values['image_source'] ); ?>">
+            <label for="serenadia_video_url">YouTube trailer URL</label>
+            <input type="url" id="serenadia_video_url" name="serenadia_news_meta[video_url]" value="<?php echo esc_attr( $values['video_url'] ); ?>">
         </div>
         <div class="serenadia-field">
             <label for="serenadia_verification_status">Verification status</label>
@@ -359,6 +366,35 @@ final class Serenadia_Core {
         return $prepared_post;
     }
 
+
+    public static function register_announcement_routes() {
+        register_rest_route( 'serenadia/v1', '/announcements', array(
+            array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'get_public_announcements' ), 'permission_callback' => '__return_true' ),
+            array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_public_announcement' ), 'permission_callback' => function() {
+                return current_user_can( 'manage_options' ) || current_user_can( 'serenadia_access_editorial' );
+            } ),
+        ) );
+    }
+    public static function get_public_announcements() {
+        $items = get_posts( array( 'post_type' => 'serenadia_notice', 'post_status' => 'publish', 'numberposts' => 100, 'orderby' => 'date', 'order' => 'DESC' ) );
+        return rest_ensure_response( array_map( function( $item ) {
+            return array( 'id' => (int) $item->ID, 'title' => $item->post_title, 'title_fa' => get_post_meta( $item->ID, 'title_fa', true ), 'content' => $item->post_content, 'content_fa' => get_post_meta( $item->ID, 'content_fa', true ), 'created_at' => get_post_time( 'c', true, $item ) );
+        }, $items ) );
+    }
+    public static function create_public_announcement( $request ) {
+        $title = sanitize_text_field( (string) $request->get_param( 'title' ) );
+        $title_fa = sanitize_text_field( (string) $request->get_param( 'title_fa' ) );
+        $content = trim( wp_kses_post( (string) $request->get_param( 'content' ) ) );
+        $content_fa = trim( wp_kses_post( (string) $request->get_param( 'content_fa' ) ) );
+        if ( '' === $title || '' === $title_fa || '' === trim( wp_strip_all_tags( $content ) ) || '' === trim( wp_strip_all_tags( $content_fa ) ) ) {
+            return new WP_Error( 'serenadia_announcement_fields_required', __( 'Both announcement titles and both announcement texts are required.', 'serenadia-core' ), array( 'status' => 400 ) );
+        }
+        $id = wp_insert_post( array( 'post_type' => 'serenadia_notice', 'post_status' => 'publish', 'post_title' => $title, 'post_content' => $content, 'post_author' => get_current_user_id() ), true );
+        if ( is_wp_error( $id ) ) return $id;
+        update_post_meta( $id, 'title_fa', $title_fa );
+        update_post_meta( $id, 'content_fa', $content_fa );
+        return rest_ensure_response( array( 'id' => (int) $id, 'title' => $title, 'title_fa' => $title_fa, 'content' => $content, 'content_fa' => $content_fa, 'created_at' => get_post_time( 'c', true, $id ) ) );
+    }
 
     /**
      * Public readers may submit comments; comments remain pending until an editor approves them.
