@@ -797,7 +797,9 @@ final class Serenadia_Editorial_Manager {
         $url = wp_get_attachment_url( $attachment_id );
         $file = get_attached_file( $attachment_id );
         $basename = $file ? wp_basename( $file ) : '';
-        $needles = array_filter( array_unique( array( $basename, $url ? wp_parse_url( $url, PHP_URL_PATH ) : '' ) ) );
+        $path = $url ? wp_parse_url( $url, PHP_URL_PATH ) : '';
+        $stem = $basename ? pathinfo( $basename, PATHINFO_FILENAME ) : '';
+        $needles = array_filter( array_unique( array( $basename, $path, $stem, 'wp-image-' . (int) $attachment_id ) ) );
         foreach ( $needles as $needle ) {
             $like = '%' . $wpdb->esc_like( $needle ) . '%';
             $content = $wpdb->get_var( $wpdb->prepare(
