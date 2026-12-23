@@ -561,6 +561,8 @@ final class Serenadia_Core {
         register_setting( 'serenadia_site_settings', 'serenadia_site_settings', array( __CLASS__, 'sanitize_site_settings' ) );
     }
 
+    public static function sanitize_site_settings( $input ) {
+        $input = is_array( $input ) ? $input : array();
         $fields = array(
             'about_title_en', 'about_title_fa', 'about_content_en', 'about_content_fa',
             'installation_title_en', 'installation_title_fa', 'installation_content_en', 'installation_content_fa',
