@@ -138,10 +138,18 @@ final class Serenadia_Community {
         $code = preg_replace( '/\D/', '', (string) $request->get_param( 'code' ) );
         $key = 'serenadia_otp_' . hash( 'sha256', $email );
         $hash = get_transient( $key );
-        if ( ! is_email( $email ) || ! $hash || 6 !== strlen( $code ) || ! wp_check_password( $code, $hash ) ) {
+        $attempt_key = $key . '_attempts';
+        $attempts = (int) get_transient( $attempt_key );
+        if ( ! is_email( $email ) || ! $hash || $attempts >= 5 || 6 !== strlen( $code ) || ! wp_check_password( $code, $hash ) ) {
+            if ( $hash ) {
+                $attempts++;
+                set_transient( $attempt_key, $attempts, 10 * MINUTE_IN_SECONDS );
+                if ( $attempts >= 5 ) delete_transient( $key );
+            }
             return self::error( 'serenadia_otp_invalid', 'The code is incorrect or has expired.', 401 );
         }
         delete_transient( $key );
+        delete_transient( $attempt_key );
         $user = get_user_by( 'email', $email );
         if ( $user ) {
             wp_set_current_user( $user->ID );
