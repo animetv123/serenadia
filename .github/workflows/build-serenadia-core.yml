@@ -8,6 +8,7 @@ on:
       - main
       - feat/member-accounts-community-moderation
       - feat/serenadia-in-app-editorial-management
+      - feat/admin-member-management
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
