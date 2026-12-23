@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.4
+ * Version: 0.2.5
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -603,7 +603,7 @@ final class Serenadia_Core {
         }
         $file = get_attached_file( $attachment_id );
         $type = wp_check_filetype( $file );
-        if ( empty( $file ) || 'apk' !== strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ) || empty( $type['type'] ) || 'application/vnd.android.package-archive' !== $type['type'] ) {
+        if ( empty( $file ) || ! is_file( $file ) || 'apk' !== strtolower( pathinfo( $file, PATHINFO_EXTENSION ) ) ) {
             return 0;
         }
         return $attachment_id;
@@ -665,7 +665,7 @@ final class Serenadia_Core {
                 $('#serenadia-select-apk').on('click',function(e){
                     e.preventDefault();
                     if(frame){frame.open();return;}
-                    frame=wp.media({title:'<?php echo esc_js( __( 'Select Android APK', 'serenadia-core' ) ); ?>',button:{text:'<?php echo esc_js( __( 'Use this APK', 'serenadia-core' ) ); ?>'},library:{type:'application/vnd.android.package-archive'},multiple:false});
+                    frame=wp.media({title:'<?php echo esc_js( __( 'Select Android APK', 'serenadia-core' ) ); ?>',button:{text:'<?php echo esc_js( __( 'Use this APK', 'serenadia-core' ) ); ?>'},multiple:false});
                     frame.on('select',function(){
                         var file=frame.state().get('selection').first().toJSON();
                         if(!file||!file.url||!(/\\.apk$/i).test(file.url.split('?')[0])){window.alert('<?php echo esc_js( __( 'Please select an APK file.', 'serenadia-core' ) ); ?>');return;}

@@ -12,6 +12,7 @@ on:
       - feat/editable-hamburger-info-pages
       - feat/platform-install-guide-apk-upload
       - feat/final-install-contact-menu-polish
+      - fix/android-apk-media-picker-validation
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
