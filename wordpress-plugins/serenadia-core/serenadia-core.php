@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.2
+ * Version: 0.2.3
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -552,7 +552,7 @@ final class Serenadia_Core {
         }
     }
 
-    /** Add an administrator-only settings page for public footer links and legal copy. */
+    /** Add an administrator-only settings page for public contact links and legal copy. */
     public static function register_site_settings_page() {
         add_options_page( __( 'Serenadia Settings', 'serenadia-core' ), __( 'Serenadia Settings', 'serenadia-core' ), 'manage_options', 'serenadia-site-settings', array( __CLASS__, 'render_site_settings_page' ) );
     }
@@ -583,7 +583,7 @@ final class Serenadia_Core {
         ?>
         <div class="wrap">
             <h1><?php esc_html_e( 'Serenadia Settings', 'serenadia-core' ); ?></h1>
-            <p><?php esc_html_e( 'Manage the social links and copyright text displayed in the Serenadia website footer.', 'serenadia-core' ); ?></p>
+            <p><?php esc_html_e( 'Manage the social links, contact email and legal text displayed on the Serenadia About & Contact page.', 'serenadia-core' ); ?></p>
             <form method="post" action="options.php">
                 <?php settings_fields( 'serenadia_site_settings' ); ?>
                 <table class="form-table" role="presentation">
