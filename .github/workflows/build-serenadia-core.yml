@@ -1,4 +1,5 @@
 name: Build Serenadia Core Plugin
+# Validate and package the current Serenadia Core release, including media management.
 
 on:
   push:
