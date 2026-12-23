@@ -1,5 +1,5 @@
 name: Build Serenadia WordPress Theme
-# Package the installable theme after UI updates.
+# Package the installable theme after UI and installation-guide updates.
 
 on:
   push:
@@ -14,8 +14,9 @@ on:
       - feat/admin-member-management
       - feat/secondary-hamburger-menu
       - fix/hamburger-menu-rtl-open
-      - fix/contact-page-details-layout
       - feat/editable-hamburger-info-pages
+      - feat/platform-install-guide-apk-upload
+      - feat/final-install-contact-menu-polish
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
