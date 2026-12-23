@@ -1,5 +1,5 @@
 name: Build Serenadia WordPress Theme
-# Package the installable theme after UI and installation-guide updates.
+# Package and validate the installable theme after UI, menu and installation-guide updates.
 
 on:
   push:
@@ -17,6 +17,7 @@ on:
       - feat/editable-hamburger-info-pages
       - feat/platform-install-guide-apk-upload
       - feat/final-install-contact-menu-polish
+      - fix/hamburger-install-contact-polish
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
