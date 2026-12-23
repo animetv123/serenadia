@@ -527,7 +527,7 @@ final class Serenadia_Editorial_Manager {
         add_action( 'rest_api_init', array( __CLASS__, 'routes' ), 30 );
     }
 
-    private static function allowed() {
+    public static function allowed() {
         return is_user_logged_in() && ( current_user_can( 'manage_options' ) || current_user_can( 'serenadia_access_editorial' ) );
     }
 
