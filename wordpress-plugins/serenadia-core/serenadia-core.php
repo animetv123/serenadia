@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.1
+ * Version: 0.2.2
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -25,6 +25,8 @@ final class Serenadia_Core {
     );
 
     public static function init() {
+        add_action( 'admin_menu', array( __CLASS__, 'register_site_settings_page' ) );
+        add_action( 'admin_init', array( __CLASS__, 'register_site_settings' ) );
         add_action( 'init', array( __CLASS__, 'register_content_model' ) );
         add_action( 'init', array( __CLASS__, 'register_meta' ) );
         add_action( 'rest_api_init', array( __CLASS__, 'register_comment_routes' ) );
@@ -549,6 +551,53 @@ final class Serenadia_Core {
             echo '<div class="notice notice-error is-dismissible"><p>' . esc_html__( 'This news item was saved as a draft. Complete both English and Persian titles and bodies, and add the content source before publishing.', 'serenadia-core' ) . '</p></div>';
         }
     }
+
+    /** Add an administrator-only settings page for public footer links and legal copy. */
+    public static function register_site_settings_page() {
+        add_options_page( __( 'Serenadia Settings', 'serenadia-core' ), __( 'Serenadia Settings', 'serenadia-core' ), 'manage_options', 'serenadia-site-settings', array( __CLASS__, 'render_site_settings_page' ) );
+    }
+
+    public static function register_site_settings() {
+        register_setting( 'serenadia_site_settings', 'serenadia_site_settings', array( __CLASS__, 'sanitize_site_settings' ) );
+    }
+
+    public static function sanitize_site_settings( $input ) {
+        $input = is_array( $input ) ? $input : array();
+        return array(
+            'x_url' => isset( $input['x_url'] ) ? esc_url_raw( trim( $input['x_url'] ) ) : '',
+            'youtube_url' => isset( $input['youtube_url'] ) ? esc_url_raw( trim( $input['youtube_url'] ) ) : '',
+            'contact_email' => isset( $input['contact_email'] ) ? sanitize_email( trim( $input['contact_email'] ) ) : '',
+            'copyright_text' => isset( $input['copyright_text'] ) ? sanitize_text_field( $input['copyright_text'] ) : '',
+        );
+    }
+
+    public static function render_site_settings_page() {
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_die( esc_html__( 'You are not allowed to manage Serenadia settings.', 'serenadia-core' ) );
+        }
+        $settings = get_option( 'serenadia_site_settings', array() );
+        $settings = wp_parse_args( is_array( $settings ) ? $settings : array(), array(
+            'x_url' => '', 'youtube_url' => '', 'contact_email' => '',
+            'copyright_text' => 'هرگونه استفاده از مطالب وب‌سایت با کسب اجازه مجاز است. کلیه حقوق این وب‌سایت متعلق به سرنادیا است.',
+        ) );
+        ?>
+        <div class="wrap">
+            <h1><?php esc_html_e( 'Serenadia Settings', 'serenadia-core' ); ?></h1>
+            <p><?php esc_html_e( 'Manage the social links and copyright text displayed in the Serenadia website footer.', 'serenadia-core' ); ?></p>
+            <form method="post" action="options.php">
+                <?php settings_fields( 'serenadia_site_settings' ); ?>
+                <table class="form-table" role="presentation">
+                    <tr><th scope="row"><label for="serenadia_x_url"><?php esc_html_e( 'X profile URL', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="url" id="serenadia_x_url" name="serenadia_site_settings[x_url]" value="<?php echo esc_attr( $settings['x_url'] ); ?>" placeholder="https://x.com/your-account"></td></tr>
+                    <tr><th scope="row"><label for="serenadia_youtube_url"><?php esc_html_e( 'YouTube channel URL', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="url" id="serenadia_youtube_url" name="serenadia_site_settings[youtube_url]" value="<?php echo esc_attr( $settings['youtube_url'] ); ?>" placeholder="https://youtube.com/@your-channel"></td></tr>
+                    <tr><th scope="row"><label for="serenadia_contact_email"><?php esc_html_e( 'Contact email', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="email" id="serenadia_contact_email" name="serenadia_site_settings[contact_email]" value="<?php echo esc_attr( $settings['contact_email'] ); ?>" placeholder="hello@example.com"></td></tr>
+                    <tr><th scope="row"><label for="serenadia_copyright_text"><?php esc_html_e( 'Copyright text', 'serenadia-core' ); ?></label></th><td><textarea class="large-text" rows="3" id="serenadia_copyright_text" name="serenadia_site_settings[copyright_text]"><?php echo esc_textarea( $settings['copyright_text'] ); ?></textarea></td></tr>
+                </table>
+                <?php submit_button( __( 'Save Serenadia Settings', 'serenadia-core' ) ); ?>
+            </form>
+        </div>
+        <?php
+    }
+
 }
 
 Serenadia_Core::init();
