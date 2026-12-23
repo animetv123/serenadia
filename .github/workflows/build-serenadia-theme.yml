@@ -9,6 +9,7 @@ on:
       - feature/connect-wordpress-news-api
       - main
       - feat/member-accounts-community-moderation
+      - feat/delete-post-and-guest-auth-prompts
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
