@@ -1,9 +1,14 @@
-Serenadia WordPress Theme — 0.2.0
+Serenadia WordPress Theme — 0.2.1
 
 Installation:
 1. In WordPress Admin, open Appearance > Themes > Add New Theme > Upload Theme.
 2. Upload the serenadia.zip package.
 3. Activate the theme on staging.serenadia.ir only.
+
+Profile images:
+- Regular reader accounts can choose one of the four built-in animal avatars.
+- Administrators and invited editorial team roles can upload a PNG, JPG or WEBP profile image (up to 2 MB) from Account Settings.
+- The upload endpoint checks the WordPress role/capability on the server; ordinary members cannot use it.
 
 Invite-only editorial access:
 - Public WordPress registration is disabled by the theme.
