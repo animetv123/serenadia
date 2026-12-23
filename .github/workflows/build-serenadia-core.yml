@@ -1,4 +1,5 @@
 name: Build Serenadia Core Plugin
+# Validate and package the updated media manager usage scanner.
 # Validate and package the current Serenadia Core release, including media management.
 
 on:
@@ -16,6 +17,7 @@ on:
       - fix/android-apk-media-picker-validation
       - fix/apk-picker-use-attachment-id
       - fix/serenadia-media-library-sync
+      - fix/media-manager-usage-detection
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
