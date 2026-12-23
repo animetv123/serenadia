@@ -8,3 +8,6 @@ Requires at least: 6.0
 Requires PHP: 7.4
 Text Domain: serenadia
 */
+
+/* External YouTube thumbnail preview */
+.video-preview{position:relative;display:block;width:min(100%,560px);margin:10px auto;overflow:hidden;border-radius:12px;background:#09090b;line-height:0;text-decoration:none}.video-preview .video-thumbnail{display:block;width:100%;height:auto;max-height:360px;aspect-ratio:16/9;object-fit:cover}.video-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;place-items:center;width:68px;height:48px;border-radius:13px;background:#e11d2e;color:#fff;font-size:27px;line-height:1;box-shadow:0 2px 12px #0008;transition:transform .15s ease,background .15s ease}.video-preview:hover .video-play{transform:translate(-50%,-50%) scale(1.08);background:#f00}.video-preview:focus-visible{outline:2px solid #fff;outline-offset:3px}
