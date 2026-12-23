@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.5
+ * Version: 0.2.6
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -668,9 +668,12 @@ final class Serenadia_Core {
                     frame=wp.media({title:'<?php echo esc_js( __( 'Select Android APK', 'serenadia-core' ) ); ?>',button:{text:'<?php echo esc_js( __( 'Use this APK', 'serenadia-core' ) ); ?>'},multiple:false});
                     frame.on('select',function(){
                         var file=frame.state().get('selection').first().toJSON();
-                        if(!file||!file.url||!(/\\.apk$/i).test(file.url.split('?')[0])){window.alert('<?php echo esc_js( __( 'Please select an APK file.', 'serenadia-core' ) ); ?>');return;}
+                        if(!file||!file.id){window.alert('<?php echo esc_js( __( 'Please select a media library file.', 'serenadia-core' ) ); ?>');return;}
+                        // Do not validate the extension against file.url here: WordPress may
+                        // rewrite attachment URLs. The settings sanitizer validates the
+                        // actual attached file path and requires the .apk extension.
                         $('#serenadia_android_apk_id').val(file.id);
-                        $('#serenadia-apk-name').text(file.filename||file.url.split('/').pop());
+                        $('#serenadia-apk-name').text(file.filename||file.title||file.url.split('/').pop());
                         $('#serenadia-remove-apk').prop('disabled',false);
                     });
                     frame.open();
