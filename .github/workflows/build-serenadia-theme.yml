@@ -8,6 +8,7 @@ on:
       - feature/invite-only-editorial-access
       - feature/connect-wordpress-news-api
       - main
+      - feat/member-accounts-community-moderation
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"

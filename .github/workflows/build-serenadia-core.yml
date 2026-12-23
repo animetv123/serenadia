@@ -6,6 +6,7 @@ on:
       - feature/serenadia-core-news-cpt
       - fix/serenadia-rest-editorial-permissions
       - main
+      - feat/member-accounts-community-moderation
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
@@ -21,7 +22,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Check PHP syntax
-        run: php -l wordpress-plugins/serenadia-core/serenadia-core.php
+        run: |
+          php -l wordpress-plugins/serenadia-core/serenadia-core.php
+          php -l wordpress-plugins/serenadia-core/serenadia-community.php
       - name: Create installable plugin ZIP
         run: |
           cd wordpress-plugins

@@ -3,7 +3,7 @@ Contributors: serenadia
 Tags: news, editorial, bilingual
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 0.1.5
+Stable tag: 0.1.9
 License: GPLv2 or later
 
 Core editorial content model for Serenadia.
@@ -21,11 +21,11 @@ Features:
 - Publishing validation requires both language versions and a content source.
 - Public bilingual announcements appear in the Notifications section for all visitors; only editorial members and administrators can publish them.
 - Uses the existing WordPress editorial roles and capabilities.
-- Server-side REST checks restrict news creation/changes and media uploads to invited Serenadia editorial members and administrators.
+- Server-side REST checks restrict news creation/changes and media uploads to invited Serenadia editorial members and administrators.\n- Email verification codes are short-lived and attempt-limited; user profile avatars are restricted to PNG/JPG/WEBP and 2 MB.\n- Reader sessions persist until logout or cookie expiry (up to one year).
 
 Installation:
 1. Upload and activate this plugin on the staging site only.
 2. Open Settings > Permalinks and click Save Changes once to refresh rewrite rules.
 3. Find Serenadia News in the WordPress admin menu. Assign each item a category and a news type (Announcement or Update).
 
-The Serenadia theme now connects its public feed and editorial workspace to this REST API. Editorial users can create drafts, publish, edit, unpublish, and upload featured images. Public visitors can read published news. This plugin still does not implement reader Google OAuth, real user profiles, likes, comments, reports, persistent moderation, or real notification delivery.
+The Serenadia theme now connects its public feed and editorial workspace to this REST API. Editorial users can create drafts, publish, edit, unpublish, and upload featured images. Public visitors can read published news. The companion community module adds email OTP registration and sign-in, member profiles, remembered sessions, member-only likes and reports, immediate member comments, moderation queues, and persistent in-app notifications. Configure and test SMTP delivery before enabling public registration. The theme UI is connected to these endpoints, but account/profile editing beyond initial setup and account deletion workflows remain future work.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.1.7
+ * Version: 0.1.9
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -513,3 +513,6 @@ final class Serenadia_Core {
 }
 
 Serenadia_Core::init();
+
+// Member authentication, likes, comments, reports and persistent notifications.
+require_once __DIR__ . '/serenadia-community.php';
