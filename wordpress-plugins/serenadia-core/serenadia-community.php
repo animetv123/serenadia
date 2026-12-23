@@ -127,6 +127,7 @@ final class Serenadia_Community {
         if ( ! $user && email_exists( $email ) ) return self::error( 'serenadia_email_unavailable', 'This email cannot be used.' );
         $code = (string) random_int( 100000, 999999 );
         set_transient( 'serenadia_otp_' . hash( 'sha256', $email ), wp_hash_password( $code ), 10 * MINUTE_IN_SECONDS );
+        delete_transient( 'serenadia_otp_' . hash( 'sha256', $email ) . '_attempts' );
         set_transient( $rate, 1, MINUTE_IN_SECONDS );
         $subject = 'Your Serenadia verification code';
         $message = "Your Serenadia verification code is: {$code}\n\nIt expires in 10 minutes. If you did not request this code, you can ignore this email.";
