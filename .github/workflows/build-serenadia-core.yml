@@ -10,6 +10,7 @@ on:
       - feat/serenadia-in-app-editorial-management
       - feat/admin-member-management
       - feat/editable-hamburger-info-pages
+      - feat/platform-install-guide-apk-upload
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
