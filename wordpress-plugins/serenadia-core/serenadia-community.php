@@ -78,6 +78,12 @@ final class Serenadia_Community {
         register_rest_route( 'serenadia/v1', '/notifications/(?P<id>\d+)/read', array(
             'methods' => 'POST', 'callback' => array( __CLASS__, 'read_notification' ), 'permission_callback' => array( __CLASS__, 'logged_in' ),
         ) );
+        register_rest_route( 'serenadia/v1', '/moderation/reports', array(
+            'methods' => 'GET', 'callback' => array( __CLASS__, 'moderation_reports' ), 'permission_callback' => array( __CLASS__, 'moderator' ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/moderation/comments', array(
+            'methods' => 'GET', 'callback' => array( __CLASS__, 'moderation_comments' ), 'permission_callback' => array( __CLASS__, 'moderator' ),
+        ) );
         register_rest_route( 'serenadia/v1', '/moderation/comments/(?P<id>\d+)/delete', array(
             'methods' => 'POST', 'callback' => array( __CLASS__, 'delete_comment' ), 'permission_callback' => array( __CLASS__, 'moderator' ),
         ) );
