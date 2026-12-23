@@ -832,38 +832,46 @@ final class Serenadia_Editorial_Manager {
     public static function list_media( $request ) {
         $scope = sanitize_key( (string) $request->get_param( 'scope' ) );
         if ( ! in_array( $scope, array( 'unused', 'all' ), true ) ) $scope = 'unused';
-        $page = max( 1, absint( $request->get_param( 'page' ) ) );
+        $offset = absint( $request->get_param( 'offset' ) );
         $per_page = 30;
-        $attachments = get_posts( array(
-            'post_type' => 'attachment',
-            'post_status' => 'inherit',
-            'post_mime_type' => 'image',
-            'numberposts' => $per_page,
-            'offset' => ( $page - 1 ) * $per_page,
-            'orderby' => 'date',
-            'order' => 'DESC',
-        ) );
+        $batch_size = 60;
         $items = array();
-        foreach ( $attachments as $attachment ) {
-            $reasons = self::media_usage_reasons( $attachment->ID );
-            $used = ! empty( $reasons );
-            if ( 'unused' === $scope && $used ) continue;
-            $file = get_attached_file( $attachment->ID );
-            $items[] = array(
-                'id' => (int) $attachment->ID,
-                'title' => get_the_title( $attachment ),
-                'url' => wp_get_attachment_image_url( $attachment->ID, 'medium' ) ?: wp_get_attachment_url( $attachment->ID ),
-                'filename' => $file ? wp_basename( $file ) : '',
-                'date' => get_post_time( 'c', true, $attachment ),
-                'used' => $used,
-                'usage' => $reasons,
-            );
-        }
+        $has_more = false;
+        do {
+            $attachments = get_posts( array(
+                'post_type' => 'attachment',
+                'post_status' => 'inherit',
+                'post_mime_type' => 'image',
+                'numberposts' => $scope === 'all' ? $per_page : $batch_size,
+                'offset' => $offset,
+                'orderby' => 'date',
+                'order' => 'DESC',
+            ) );
+            $offset += count( $attachments );
+            foreach ( $attachments as $attachment ) {
+                $reasons = self::media_usage_reasons( $attachment->ID );
+                $used = ! empty( $reasons );
+                if ( 'unused' === $scope && $used ) continue;
+                $file = get_attached_file( $attachment->ID );
+                $items[] = array(
+                    'id' => (int) $attachment->ID,
+                    'title' => get_the_title( $attachment ),
+                    'url' => wp_get_attachment_image_url( $attachment->ID, 'medium' ) ?: wp_get_attachment_url( $attachment->ID ),
+                    'filename' => $file ? wp_basename( $file ) : '',
+                    'date' => get_post_time( 'c', true, $attachment ),
+                    'used' => $used,
+                    'usage' => $reasons,
+                );
+                if ( count( $items ) >= $per_page ) break;
+            }
+            $has_more = count( $attachments ) === ( 'all' === $scope ? $per_page : $batch_size );
+            if ( 'all' === $scope || ! $has_more || count( $items ) >= $per_page ) break;
+        } while ( true );
         return rest_ensure_response( array(
             'items' => $items,
-            'page' => $page,
+            'offset' => $offset,
             'per_page' => $per_page,
-            'has_more' => count( $attachments ) === $per_page,
+            'has_more' => $has_more,
             'scope' => $scope,
         ) );
     }
