@@ -838,17 +838,20 @@ final class Serenadia_Editorial_Manager {
         $items = array();
         $has_more = false;
         do {
+            $batch_offset = $offset;
+            $batch_limit = 'all' === $scope ? $per_page : $batch_size;
             $attachments = get_posts( array(
                 'post_type' => 'attachment',
                 'post_status' => 'inherit',
                 'post_mime_type' => 'image',
-                'numberposts' => $scope === 'all' ? $per_page : $batch_size,
-                'offset' => $offset,
+                'numberposts' => $batch_limit,
+                'offset' => $batch_offset,
                 'orderby' => 'date',
                 'order' => 'DESC',
             ) );
-            $offset += count( $attachments );
+            $consumed = 0;
             foreach ( $attachments as $attachment ) {
+                $consumed++;
                 $reasons = self::media_usage_reasons( $attachment->ID );
                 $used = ! empty( $reasons );
                 if ( 'unused' === $scope && $used ) continue;
@@ -864,7 +867,8 @@ final class Serenadia_Editorial_Manager {
                 );
                 if ( count( $items ) >= $per_page ) break;
             }
-            $has_more = count( $attachments ) === ( 'all' === $scope ? $per_page : $batch_size );
+            $offset = $batch_offset + $consumed;
+            $has_more = $consumed < count( $attachments ) || count( $attachments ) === $batch_limit;
             if ( 'all' === $scope || ! $has_more || count( $items ) >= $per_page ) break;
         } while ( true );
         return rest_ensure_response( array(
