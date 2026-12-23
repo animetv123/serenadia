@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.6
+ * Version: 0.2.7
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -702,8 +702,22 @@ require_once __DIR__ . '/serenadia-community.php';
  * for every news item and its publication/trash lifecycle.
  */
 final class Serenadia_Editorial_Manager {
+    /**
+     * Featured images detached from a Serenadia news item during permanent deletion.
+     *
+     * @var array<int,int>
+     */
+    private static $pending_media_by_post = array();
+
     public static function init() {
         add_action( 'rest_api_init', array( __CLASS__, 'routes' ), 30 );
+        // Keep the WordPress Media Library in sync when an editorial image is
+        // removed or replaced in Serenadia. Only delete an attachment after
+        // checking that it is not referenced anywhere else on this site.
+        add_action( 'deleted_post_meta', array( __CLASS__, 'cleanup_removed_thumbnail' ), 10, 4 );
+        add_action( 'updated_post_meta', array( __CLASS__, 'cleanup_replaced_thumbnail' ), 10, 5 );
+        add_action( 'before_delete_post', array( __CLASS__, 'remember_post_thumbnail' ), 10, 2 );
+        add_action( 'deleted_post', array( __CLASS__, 'cleanup_deleted_post_thumbnail' ), 10, 2 );
     }
 
     public static function allowed() {
@@ -715,6 +729,20 @@ final class Serenadia_Editorial_Manager {
     }
 
     public static function routes() {
+        register_rest_route( 'serenadia/v1', '/editorial/media', array(
+            'methods' => 'GET',
+            'callback' => array( __CLASS__, 'list_media' ),
+            'permission_callback' => array( __CLASS__, 'can_manage_media' ),
+            'args' => array(
+                'scope' => array( 'default' => 'unused', 'sanitize_callback' => 'sanitize_key' ),
+                'page' => array( 'default' => 1, 'sanitize_callback' => 'absint' ),
+            ),
+        ) );
+        register_rest_route( 'serenadia/v1', '/editorial/media/(?P<id>\\d+)', array(
+            'methods' => 'DELETE',
+            'callback' => array( __CLASS__, 'delete_media' ),
+            'permission_callback' => array( __CLASS__, 'can_manage_media' ),
+        ) );
         register_rest_route( 'serenadia/v1', '/editorial/news', array(
             'methods' => 'GET',
             'callback' => array( __CLASS__, 'list_news' ),
@@ -737,6 +765,144 @@ final class Serenadia_Editorial_Manager {
             'methods' => 'DELETE', 'callback' => array( __CLASS__, 'force_delete_item' ),
             'permission_callback' => array( __CLASS__, 'can_delete_item' ),
         ) );
+    }
+
+    /**
+     * Media cleanup is restricted to administrators because deletion is permanent.
+     */
+    public static function can_manage_media() {
+        return is_user_logged_in() && current_user_can( 'manage_options' );
+    }
+
+    /**
+     * Conservatively detect references to an image anywhere in WordPress.
+     * False positives keep a file safe; they never cause a used image to be deleted.
+     */
+    private static function media_usage_reasons( $attachment_id, $ignored_parent = 0 ) {
+        global $wpdb;
+        $attachment = get_post( absint( $attachment_id ) );
+        if ( ! $attachment || 'attachment' !== $attachment->post_type ) return array( 'Attachment not found' );
+        $reasons = array();
+        if ( $attachment->post_parent && (int) $attachment->post_parent !== (int) $ignored_parent && get_post( $attachment->post_parent ) ) {
+            $parent = get_post( $attachment->post_parent );
+            $reasons[] = 'Attached to: ' . get_the_title( $parent );
+        }
+        $thumbnail = $wpdb->get_var( $wpdb->prepare(
+            "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_thumbnail_id' AND meta_value = %s AND post_id <> %d LIMIT 1",
+            (string) $attachment_id,
+            (int) $attachment_id
+        ) );
+        if ( $thumbnail ) $reasons[] = 'Used as a featured image';
+        $user_attachment_reference = $wpdb->get_var( $wpdb->prepare(
+            "SELECT umeta_id FROM {$wpdb->usermeta} WHERE meta_value = %s LIMIT 1",
+            (string) $attachment_id
+        ) );
+        if ( $user_attachment_reference ) $reasons[] = 'Referenced by a user profile';
+
+        $url = wp_get_attachment_url( $attachment_id );
+        $file = get_attached_file( $attachment_id );
+        $basename = $file ? wp_basename( $file ) : '';
+        $path = $url ? wp_parse_url( $url, PHP_URL_PATH ) : '';
+        $stem = $basename ? pathinfo( $basename, PATHINFO_FILENAME ) : '';
+        $needles = array_filter( array_unique( array( $basename, $path, $stem, 'wp-image-' . (int) $attachment_id ) ) );
+        foreach ( $needles as $needle ) {
+            $like = '%' . $wpdb->esc_like( $needle ) . '%';
+            $content = $wpdb->get_var( $wpdb->prepare(
+                "SELECT ID FROM {$wpdb->posts} WHERE ID <> %d AND post_content LIKE %s LIMIT 1",
+                (int) $attachment_id,
+                $like
+            ) );
+            if ( $content ) { $reasons[] = 'Referenced in page or post content'; break; }
+            $meta = $wpdb->get_var( $wpdb->prepare(
+                "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id <> %d AND meta_value LIKE %s LIMIT 1",
+                (int) $attachment_id,
+                $like
+            ) );
+            if ( $meta ) { $reasons[] = 'Referenced in custom fields'; break; }
+            $option = $wpdb->get_var( $wpdb->prepare(
+                "SELECT option_id FROM {$wpdb->options} WHERE option_value LIKE %s LIMIT 1",
+                $like
+            ) );
+            if ( $option ) { $reasons[] = 'Referenced in site settings'; break; }
+            $user_meta = $wpdb->get_var( $wpdb->prepare(
+                "SELECT umeta_id FROM {$wpdb->usermeta} WHERE meta_value LIKE %s LIMIT 1",
+                $like
+            ) );
+            if ( $user_meta ) { $reasons[] = 'Referenced in user data'; break; }
+        }
+        return array_values( array_unique( $reasons ) );
+    }
+
+    /**
+     * List images with conservative usage detection for the in-site media manager.
+     */
+    public static function list_media( $request ) {
+        $scope = sanitize_key( (string) $request->get_param( 'scope' ) );
+        if ( ! in_array( $scope, array( 'unused', 'all' ), true ) ) $scope = 'unused';
+        $offset = absint( $request->get_param( 'offset' ) );
+        $per_page = 30;
+        $batch_size = 60;
+        $items = array();
+        $has_more = false;
+        do {
+            $batch_offset = $offset;
+            $batch_limit = 'all' === $scope ? $per_page : $batch_size;
+            $attachments = get_posts( array(
+                'post_type' => 'attachment',
+                'post_status' => 'inherit',
+                'post_mime_type' => 'image',
+                'numberposts' => $batch_limit,
+                'offset' => $batch_offset,
+                'orderby' => 'date',
+                'order' => 'DESC',
+            ) );
+            $consumed = 0;
+            foreach ( $attachments as $attachment ) {
+                $consumed++;
+                $reasons = self::media_usage_reasons( $attachment->ID );
+                $used = ! empty( $reasons );
+                if ( 'unused' === $scope && $used ) continue;
+                $file = get_attached_file( $attachment->ID );
+                $items[] = array(
+                    'id' => (int) $attachment->ID,
+                    'title' => get_the_title( $attachment ),
+                    'url' => wp_get_attachment_image_url( $attachment->ID, 'medium' ) ?: wp_get_attachment_url( $attachment->ID ),
+                    'filename' => $file ? wp_basename( $file ) : '',
+                    'date' => get_post_time( 'c', true, $attachment ),
+                    'used' => $used,
+                    'usage' => $reasons,
+                );
+                if ( count( $items ) >= $per_page ) break;
+            }
+            $offset = $batch_offset + $consumed;
+            $has_more = $consumed < count( $attachments ) || count( $attachments ) === $batch_limit;
+            if ( 'all' === $scope || ! $has_more || count( $items ) >= $per_page ) break;
+        } while ( true );
+        return rest_ensure_response( array(
+            'items' => $items,
+            'offset' => $offset,
+            'per_page' => $per_page,
+            'has_more' => $has_more,
+            'scope' => $scope,
+        ) );
+    }
+
+    /**
+     * Delete an image only after repeating the usage check on the server.
+     */
+    public static function delete_media( $request ) {
+        $attachment_id = absint( $request['id'] );
+        $attachment = get_post( $attachment_id );
+        if ( ! $attachment || 'attachment' !== $attachment->post_type || 0 !== strpos( (string) $attachment->post_mime_type, 'image/' ) ) {
+            return self::error( 'serenadia_media_not_found', 'Image attachment not found.', 404 );
+        }
+        $reasons = self::media_usage_reasons( $attachment_id );
+        if ( ! empty( $reasons ) ) {
+            return new WP_Error( 'serenadia_media_in_use', 'This image is still referenced and cannot be deleted safely.', array( 'status' => 409, 'usage' => $reasons ) );
+        }
+        $deleted = wp_delete_attachment( $attachment_id, true );
+        if ( ! $deleted ) return self::error( 'serenadia_media_delete_failed', 'The image could not be deleted.', 500 );
+        return rest_ensure_response( array( 'deleted' => true, 'id' => $attachment_id ) );
     }
 
     private static function item( $request ) {
@@ -836,6 +1002,70 @@ final class Serenadia_Editorial_Manager {
         $deleted = wp_delete_post( $post->ID, true );
         if ( ! $deleted ) return self::error( 'serenadia_force_delete_failed', 'The news item could not be permanently deleted.', 500 );
         return rest_ensure_response( array( 'deleted' => true, 'id' => (int) $request['id'] ) );
+    }
+
+    /**
+     * Remember the featured image before a news item is permanently deleted.
+     */
+    public static function remember_post_thumbnail( $post_id, $post = null ) {
+        $post = $post instanceof WP_Post ? $post : get_post( $post_id );
+        if ( ! $post || 'serenadia_news' !== $post->post_type ) return;
+        $attachment_id = (int) get_post_thumbnail_id( $post_id );
+        if ( $attachment_id ) self::$pending_media_by_post[ (int) $post_id ] = $attachment_id;
+    }
+
+    /**
+     * After a news item is permanently deleted, remove its former featured
+     * image only when no other WordPress content still references that file.
+     */
+    public static function cleanup_deleted_post_thumbnail( $post_id, $post = null ) {
+        if ( empty( self::$pending_media_by_post[ (int) $post_id ] ) ) return;
+        $attachment_id = self::$pending_media_by_post[ (int) $post_id ];
+        unset( self::$pending_media_by_post[ (int) $post_id ] );
+        self::cleanup_attachment_if_unused( $attachment_id, (int) $post_id );
+    }
+
+    /**
+     * Handle a featured image explicitly removed from a Serenadia news item.
+     */
+    public static function cleanup_removed_thumbnail( $meta_ids, $post_id, $meta_key, $meta_value ) {
+        if ( '_thumbnail_id' !== $meta_key || 'serenadia_news' !== get_post_type( $post_id ) ) return;
+        self::cleanup_attachment_if_unused( (int) $meta_value, (int) $post_id );
+    }
+
+    /**
+     * Handle a featured image replaced by another attachment.
+     */
+    public static function cleanup_replaced_thumbnail( $meta_id, $post_id, $meta_key, $meta_value, $previous_value ) {
+        if ( '_thumbnail_id' !== $meta_key || 'serenadia_news' !== get_post_type( $post_id ) ) return;
+        $old_id = (int) $previous_value;
+        if ( $old_id && $old_id !== (int) $meta_value ) {
+            self::cleanup_attachment_if_unused( $old_id, (int) $post_id );
+        }
+    }
+
+    /**
+     * Permanently remove an image attachment only if it is no longer used.
+     *
+     * Checks featured-image relationships, post content, post metadata,
+     * site options and user metadata. This deliberately errs on the side of
+     * retaining a file whenever another reference is found.
+     */
+    private static function cleanup_attachment_if_unused( $attachment_id, $source_post_id = 0 ) {
+        $attachment_id = absint( $attachment_id );
+        $attachment = get_post( $attachment_id );
+        if ( ! $attachment || 'attachment' !== $attachment->post_type || 0 !== strpos( (string) $attachment->post_mime_type, 'image/' ) ) {
+            return;
+        }
+
+        // Reuse the same conservative reference scan as the in-site manager.
+        // Ignore only the news post whose featured image is being detached.
+        if ( ! empty( self::media_usage_reasons( $attachment_id, $source_post_id ) ) ) {
+            return;
+        }
+
+        // WordPress removes the attachment record and all generated image sizes.
+        wp_delete_attachment( $attachment_id, true );
     }
 }
 Serenadia_Editorial_Manager::init();

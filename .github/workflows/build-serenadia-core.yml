@@ -1,4 +1,5 @@
 name: Build Serenadia Core Plugin
+# Validate and package the current Serenadia Core release, including media management.
 
 on:
   push:
@@ -14,6 +15,7 @@ on:
       - feat/final-install-contact-menu-polish
       - fix/android-apk-media-picker-validation
       - fix/apk-picker-use-attachment-id
+      - fix/serenadia-media-library-sync
     paths:
       - "wordpress-plugins/serenadia-core/**"
       - ".github/workflows/build-serenadia-core.yml"
