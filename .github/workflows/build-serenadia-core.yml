@@ -21,7 +21,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
       - name: Check PHP syntax
-        run: php -l wordpress-plugins/serenadia-core/serenadia-core.php
+        run: php -l wordpress-plugins/serenadia-core/serenadia-core.php\n          php -l wordpress-plugins/serenadia-core/serenadia-community.php
       - name: Create installable plugin ZIP
         run: |
           cd wordpress-plugins
