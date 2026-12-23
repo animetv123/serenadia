@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serenadia Core
  * Description: Core editorial content model for Serenadia: bilingual news, categories, sources and verification.
- * Version: 0.2.3
+ * Version: 0.2.4
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: Serenadia
@@ -561,15 +561,21 @@ final class Serenadia_Core {
         register_setting( 'serenadia_site_settings', 'serenadia_site_settings', array( __CLASS__, 'sanitize_site_settings' ) );
     }
 
-    public static function sanitize_site_settings( $input ) {
-        $input = is_array( $input ) ? $input : array();
-        return array(
+        $fields = array(
+            'about_title_en', 'about_title_fa', 'about_content_en', 'about_content_fa',
+            'installation_title_en', 'installation_title_fa', 'installation_content_en', 'installation_content_fa',
+            'contact_title_en', 'contact_title_fa', 'contact_content_en', 'contact_content_fa',
+        );
+        $clean = array();
+        foreach ( $fields as $field ) {
+            $clean[ $field ] = isset( $input[ $field ] ) ? ( false !== strpos( $field, '_title_' ) ? sanitize_text_field( $input[ $field ] ) : sanitize_textarea_field( $input[ $field ] ) ) : '';
+        }
+        return array_merge( $clean, array(
             'x_url' => isset( $input['x_url'] ) ? esc_url_raw( trim( $input['x_url'] ) ) : '',
             'youtube_url' => isset( $input['youtube_url'] ) ? esc_url_raw( trim( $input['youtube_url'] ) ) : '',
             'contact_email' => isset( $input['contact_email'] ) ? sanitize_email( trim( $input['contact_email'] ) ) : '',
-            'copyright_text' => isset( $input['copyright_text'] ) ? sanitize_text_field( $input['copyright_text'] ) : '',
-        );
-    }
+            'copyright_text' => isset( $input['copyright_text'] ) ? sanitize_textarea_field( $input['copyright_text'] ) : '',
+        ) );
 
     public static function render_site_settings_page() {
         if ( ! current_user_can( 'manage_options' ) ) {
@@ -579,6 +585,15 @@ final class Serenadia_Core {
         $settings = wp_parse_args( is_array( $settings ) ? $settings : array(), array(
             'x_url' => '', 'youtube_url' => '', 'contact_email' => '',
             'copyright_text' => 'هرگونه استفاده از مطالب وب‌سایت با کسب اجازه مجاز است. کلیه حقوق این وب‌سایت متعلق به سرنادیا است.',
+            'about_title_en' => 'About Serenadia', 'about_title_fa' => 'درباره سرنادیا',
+            'about_content_en' => "Serenadia is an independent platform for concise news and announcements from the anime industry.\n\nOur goal is to make the latest updates easier to follow through a clean reading experience and bilingual Persian and English content.\n\nEach news post includes its source and an editorial verification status, so readers can understand where the information comes from.",
+            'about_content_fa' => "سرنادیا یک پلتفرم مستقل برای انتشار خبرها و اطلاعیه‌های کوتاه از صنعت انیمه است.\n\nهدف ما این است که دنبال‌کردن تازه‌ترین خبرها را با تجربه‌ای ساده و خوانا و محتوای فارسی و انگلیسی آسان‌تر کنیم.\n\nهر خبر همراه با منبع و وضعیت بررسی تحریریه منتشر می‌شود تا خوانندگان بتوانند منشأ اطلاعات را بهتر بشناسند.",
+            'installation_title_en' => 'Installation Guide', 'installation_title_fa' => 'راهنمای نصب',
+            'installation_content_en' => "Android\nThe Android app is designed for Android 8.0 and later. The updated APK will be published here after the staging version has been tested and approved.\n\niPhone and iPad\nYou can add Serenadia to your Home Screen as a web app using Safari.\n1. Open the Serenadia website in Safari.\n2. Tap the Share button.\n3. Choose “Add to Home Screen”, then tap “Add”.\n\nWindows\nYou can install Serenadia as a web app in Microsoft Edge or Google Chrome.\n1. Open Serenadia in Edge or Chrome.\n2. Select the Install icon in the address bar, or choose the install option from the browser menu.\n3. Confirm by selecting Install.",
+            'installation_content_fa' => "اندروید\nاپلیکیشن اندروید سرنادیا برای Android 8.0 و نسخه‌های جدیدتر طراحی شده است. فایل APK پس از آزمایش و تأیید نسخه آزمایشی در همین بخش منتشر می‌شود.\n\nآیفون و آیپد\nمی‌توانید سرنادیا را با مرورگر Safari به‌صورت وب‌اپلیکیشن به صفحه اصلی اضافه کنید.\n۱. وب‌سایت سرنادیا را در Safari باز کنید.\n۲. روی دکمه Share بزنید.\n۳. گزینه Add to Home Screen و سپس Add را انتخاب کنید.\n\nویندوز\nمی‌توانید سرنادیا را در مرورگرهای Microsoft Edge یا Google Chrome نصب کنید.\n۱. وب‌سایت سرنادیا را در Edge یا Chrome باز کنید.\n۲. آیکون Install در نوار نشانی یا گزینه نصب در منوی مرورگر را انتخاب کنید.\n۳. نصب را تأیید کنید.",
+            'contact_title_en' => 'Contact Us', 'contact_title_fa' => 'تماس با ما',
+            'contact_content_en' => 'For questions, feedback or collaboration enquiries, you can reach the Serenadia team using the contact details below.',
+            'contact_content_fa' => 'برای طرح پرسش، ارسال بازخورد یا پیشنهاد همکاری می‌توانید از راه‌های ارتباطی زیر با تیم سرنادیا در تماس باشید.',
         ) );
         ?>
         <div class="wrap">
@@ -591,6 +606,22 @@ final class Serenadia_Core {
                     <tr><th scope="row"><label for="serenadia_youtube_url"><?php esc_html_e( 'YouTube channel URL', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="url" id="serenadia_youtube_url" name="serenadia_site_settings[youtube_url]" value="<?php echo esc_attr( $settings['youtube_url'] ); ?>" placeholder="https://youtube.com/@your-channel"></td></tr>
                     <tr><th scope="row"><label for="serenadia_contact_email"><?php esc_html_e( 'Contact email', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="email" id="serenadia_contact_email" name="serenadia_site_settings[contact_email]" value="<?php echo esc_attr( $settings['contact_email'] ); ?>" placeholder="hello@example.com"></td></tr>
                     <tr><th scope="row"><label for="serenadia_copyright_text"><?php esc_html_e( 'Copyright text', 'serenadia-core' ); ?></label></th><td><textarea class="large-text" rows="3" id="serenadia_copyright_text" name="serenadia_site_settings[copyright_text]"><?php echo esc_textarea( $settings['copyright_text'] ); ?></textarea></td></tr>
+                    <tr><th colspan="2"><h2><?php esc_html_e( 'Hamburger menu pages — editable Persian and English content', 'serenadia-core' ); ?></h2></th></tr>
+                    <?php
+                    $page_fields = array(
+                        'about' => array( 'About Serenadia', 'درباره سرنادیا' ),
+                        'installation' => array( 'Installation Guide', 'راهنمای نصب' ),
+                        'contact' => array( 'Contact Us', 'تماس با ما' ),
+                    );
+                    foreach ( $page_fields as $prefix => $labels ) :
+                    ?>
+                    <tr><th colspan="2"><h3><?php echo esc_html( $labels[0] . ' / ' . $labels[1] ); ?></h3></th></tr>
+                    <tr><th scope="row"><label for="serenadia_<?php echo esc_attr( $prefix ); ?>_title_en"><?php esc_html_e( 'English title', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="text" id="serenadia_<?php echo esc_attr( $prefix ); ?>_title_en" name="serenadia_site_settings[<?php echo esc_attr( $prefix ); ?>_title_en]" value="<?php echo esc_attr( $settings[ $prefix . '_title_en' ] ); ?>"></td></tr>
+                    <tr><th scope="row"><label for="serenadia_<?php echo esc_attr( $prefix ); ?>_title_fa"><?php esc_html_e( 'Persian title', 'serenadia-core' ); ?></label></th><td><input class="regular-text" type="text" id="serenadia_<?php echo esc_attr( $prefix ); ?>_title_fa" name="serenadia_site_settings[<?php echo esc_attr( $prefix ); ?>_title_fa]" value="<?php echo esc_attr( $settings[ $prefix . '_title_fa' ] ); ?>"></td></tr>
+                    <tr><th scope="row"><label for="serenadia_<?php echo esc_attr( $prefix ); ?>_content_en"><?php esc_html_e( 'English content', 'serenadia-core' ); ?></label></th><td><textarea class="large-text" rows="8" id="serenadia_<?php echo esc_attr( $prefix ); ?>_content_en" name="serenadia_site_settings[<?php echo esc_attr( $prefix ); ?>_content_en]"><?php echo esc_textarea( $settings[ $prefix . '_content_en' ] ); ?></textarea></td></tr>
+                    <tr><th scope="row"><label for="serenadia_<?php echo esc_attr( $prefix ); ?>_content_fa"><?php esc_html_e( 'Persian content', 'serenadia-core' ); ?></label></th><td><textarea class="large-text" rows="8" id="serenadia_<?php echo esc_attr( $prefix ); ?>_content_fa" name="serenadia_site_settings[<?php echo esc_attr( $prefix ); ?>_content_fa]"><?php echo esc_textarea( $settings[ $prefix . '_content_fa' ] ); ?></textarea></td></tr>
+                    <?php endforeach; ?>
+
                 </table>
                 <?php submit_button( __( 'Save Serenadia Settings', 'serenadia-core' ) ); ?>
             </form>
