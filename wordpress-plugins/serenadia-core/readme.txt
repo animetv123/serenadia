@@ -3,7 +3,7 @@ Contributors: serenadia
 Tags: news, editorial, bilingual
 Requires at least: 6.2
 Requires PHP: 7.4
-Stable tag: 0.2.1
+Stable tag: 0.2.3
 License: GPLv2 or later
 
 Core editorial content model for Serenadia.
@@ -37,3 +37,9 @@ The Serenadia theme now connects its public feed and editorial workspace to this
 
 = 0.2.0 =
 * Add secure in-app editorial post management, publication status changes, trash, restore and permanent deletion endpoints.
+
+
+== Changelog ==
+
+= 0.2.3 =
+* Display social links, contact email and legal text on the unified About & Contact page instead of the site footer.
