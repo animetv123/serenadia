@@ -21,6 +21,7 @@ on:
       - fix/hamburger-install-contact-polish
       - fix/serenadia-media-library-sync
       - fix/featured-image-removal-and-editor-preview
+      - fix/youtube-plain-link
     paths:
       - "wordpress-theme/serenadia/**"
       - ".github/workflows/build-serenadia-theme.yml"
